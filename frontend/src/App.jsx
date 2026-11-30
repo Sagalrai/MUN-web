@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 import { ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, ChevronRight, CircleUserRound, ClipboardCheck, ClipboardList, Download, Eye, FileUp, Image, LayoutDashboard, LogOut, Menu, Pencil, Plus, Search, Trash2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, NavLink, Route, Routes, useLocation, useParams, useNavigate } from 'react-router-dom'
+import { conference } from './conference'
 import './App.css'
 
 const configuredApiUrl = String(import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
@@ -29,7 +30,8 @@ const volunteerFields = [['name', 'Full name'], ['email', 'Email'], ['phone', 'P
 const blankForm = (type) => Object.fromEntries((type === 'delegate' ? delegateFields : volunteerFields).map(([key]) => [key, '']))
 
 async function api(path, options = {}) {
-  const isRegistrationRequest = /^\/(registration|payment)(\/|$)/.test(path)
+  const isRegistrationRequest = /^\/registration(\/|$)/.test(path)
+    || /^\/payment\/(initiate|verify|upload-proof|status)(\/|$)/.test(path)
   const token = isRegistrationRequest
     ? (localStorage.getItem('qrmun_registration_token') || '')
     : (localStorage.getItem('qrmun_token') || '')
@@ -56,12 +58,12 @@ function MemberPhoto({ row, large = false }) { const className = large ? 'person
 function compressPhoto(file) { return new Promise((resolve, reject) => { const image = new Image(); const source = URL.createObjectURL(file); image.onload = () => { const scale = Math.min(1, 800 / Math.max(image.naturalWidth, image.naturalHeight)); const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(image.naturalWidth * scale)); canvas.height = Math.max(1, Math.round(image.naturalHeight * scale)); canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height); URL.revokeObjectURL(source); resolve(canvas.toDataURL('image/jpeg', .82)) }; image.onerror = () => { URL.revokeObjectURL(source); reject(new Error('Unable to read that image.')) }; image.src = source }) }
 
 function Sidebar({ open, onClose, onLogout }) {
-  const navItems = [{ label: 'Dashboard', to: '/', icon: LayoutDashboard }, { label: 'Delegates', to: '/delegates', icon: Users }, { label: 'OC', to: '/volunteers', icon: ClipboardList }, { label: 'Orientation', to: '/orientation-reports', icon: ClipboardCheck }, { label: 'Purchases', to: '/purchase-reports', icon: ReceiptIcon }, { label: 'OC Dashboard', to: '/oc-workspace', icon: CalendarDays }, { label: 'Import data', to: '/import', icon: FileUp }]
+  const navItems = [{ label: 'Dashboard', to: '/', icon: LayoutDashboard }, { label: 'Payment review', to: '/payment-review', icon: Check }, { label: 'Delegates', to: '/delegates', icon: Users }, { label: 'OC', to: '/volunteers', icon: ClipboardList }, { label: 'Orientation', to: '/orientation-reports', icon: ClipboardCheck }, { label: 'Purchases', to: '/purchase-reports', icon: ReceiptIcon }, { label: 'OC Dashboard', to: '/oc-workspace', icon: CalendarDays }, { label: 'Import data', to: '/import', icon: FileUp }]
   return <><button className={`mobile-scrim ${open ? 'show' : ''}`} aria-label="Close menu" onClick={onClose} /><aside className={`sidebar ${open ? 'sidebar-open' : ''}`}><div className="sidebar-brand"><Crest /><div><strong>QRMUN</strong><small>2026 · Made in Nepal</small></div><button className="mobile-close" onClick={onClose} aria-label="Close menu"><X size={18} /></button></div><p className="nav-label">Workspace</p><nav className="main-nav">{navItems.map(({ label, to, icon: Icon }) => <NavLink end={to === '/'} key={to} to={to} onClick={onClose} className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><Icon size={17} strokeWidth={1.7} /><span>{label}</span></NavLink>)}</nav><div className="sidebar-bottom"><button className="nav-item" onClick={onLogout}><LogOut size={17} strokeWidth={1.7} /><span>Log out</span></button><div className="user-chip"><span className="avatar">AR</span><span><strong>Admin account</strong><small>Operations</small></span></div></div></aside></>
 }
 function ReceiptIcon(props) { return <Image {...props} /> }
 
-function Header({ onMenu }) { const location = useLocation(); const title = location.pathname === '/' ? 'Dashboard' : location.pathname.includes('volunteers') ? 'OC' : location.pathname.includes('orientation') ? 'Orientation' : location.pathname.includes('purchase') ? 'Purchases' : location.pathname.includes('oc-workspace') ? 'OC Dashboard' : location.pathname.includes('import') ? 'Import data' : 'Delegates'; return <header className="content-header"><button className="menu-trigger" onClick={onMenu} aria-label="Open menu"><Menu size={21} /></button><div className="breadcrumbs"><span>QRMUN 2026</span><ChevronRight size={14} /><strong>{title}</strong></div><div className="header-actions"><span className="status-online">● Database live</span><div className="header-profile"><span className="avatar">AR</span><span>Admin</span></div></div></header> }
+function Header({ onMenu }) { const location = useLocation(); const title = location.pathname === '/' ? 'Dashboard' : location.pathname.includes('payment-review') ? 'Payment review' : location.pathname.includes('volunteers') ? 'OC' : location.pathname.includes('orientation') ? 'Orientation' : location.pathname.includes('purchase') ? 'Purchases' : location.pathname.includes('oc-workspace') ? 'OC Dashboard' : location.pathname.includes('import') ? 'Import data' : 'Delegates'; return <header className="content-header"><button className="menu-trigger" onClick={onMenu} aria-label="Open menu"><Menu size={21} /></button><div className="breadcrumbs"><span>QRMUN 2026</span><ChevronRight size={14} /><strong>{title}</strong></div><div className="header-actions"><span className="status-online">● Database live</span><div className="header-profile"><span className="avatar">AR</span><span>Admin</span></div></div></header> }
 function SectionHeading({ eyebrow, title, description, action }) { return <div className="section-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1>{description && <p className="heading-description">{description}</p>}</div>{action}</div> }
 function EmptyState({ text }) { return <div className="empty-state"><Users size={25} /><p>{text}</p></div> }
 
@@ -69,6 +71,70 @@ function Dashboard() {
   const [stats, setStats] = useState(null); const [error, setError] = useState('')
   useEffect(() => { api('/dashboard/stats').then(setStats).catch((e) => setError(e.message)) }, [])
   return <PageFrame><SectionHeading eyebrow="Conference operations" title="Good morning." description="Here is the pulse of your conference." action={<Button quiet><CalendarDays size={16} />Conference day 01<ChevronRight size={15} /></Button>} /><ErrorMessage message={error} />{!stats && !error ? <Loading /> : <><div className="stat-grid"><Stat label="Total delegates" value={stats?.totalDelegates ?? '—'} note="Registered participants" icon={Users} accent /><Stat label="OC & volunteers" value={stats?.totalVolunteers ?? '—'} note="Conference team" icon={CircleUserRound} /><Stat label="Schools" value={stats?.schools ?? '—'} note="Represented institutions" icon={BookOpen} /><Stat label="Committees" value={stats?.committees ?? '—'} note="Active rooms" icon={BarChart3} /></div><div className="dashboard-grid"><section className="surface activity-surface"><SurfaceHeading eyebrow="Latest activity" title="Recent registrations" /><div className="activity-list">{stats?.activity?.length ? stats.activity.map((item) => <div className="activity-item" key={`${item.type}-${item.id}`}><span className="activity-mark">{item.type === 'delegate' ? 'D' : 'V'}</span><div><strong>{item.label}</strong><small>{item.id} · {new Date(item.createdAt).toLocaleDateString()}</small></div></div>) : <EmptyState text="No registration data yet." />}</div></section></div></>}</PageFrame>
+}
+function PaymentReviewPage() {
+  const [payments, setPayments] = useState([]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState('');
+
+  const loadPayments = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setPayments(await api('/payment/admin/submissions'));
+    } catch (loadError) {
+      setError(loadError.message);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(loadPayments, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadPayments]);
+
+  const review = async (payment, action) => {
+    const registration = payment.registrationId;
+    setSavingId(payment._id);
+    setError('');
+    try {
+      await api(`/payment/${action}/${registration._id}`, { method: 'PATCH' });
+      setPayments((current) => current.filter((item) => item._id !== payment._id));
+    } catch (reviewError) {
+      setError(reviewError.message);
+    } finally {
+      setSavingId('');
+    }
+  };
+
+  return <PageFrame>
+    <SectionHeading eyebrow="Admin only" title="Payment review" description="Review submitted eSewa references and payment proof. Contact delegates by phone or email if needed." action={<Button quiet onClick={loadPayments}>Refresh</Button>} />
+    <ErrorMessage message={error} />
+    {loading ? <Loading /> : payments.length === 0 ? <EmptyState text="No payment proofs are waiting for review." /> : <div className="payment-review-list">
+      {payments.map((payment) => {
+        const registration = payment.registrationId;
+        return <section className="surface payment-review-card" key={payment._id}>
+          <div className="payment-review-heading"><div><p className="eyebrow">Awaiting verification</p><h2>{registration.name}</h2></div><span className="status-pill status-pending">Pending</span></div>
+          <div className="payment-review-details">
+            <p><strong>School</strong>{registration.school}</p>
+            <p><strong>Email</strong><a href={`mailto:${registration.email}`}>{registration.email}</a></p>
+            <p><strong>Phone</strong><a href={`tel:${registration.phone}`}>{registration.phone}</a></p>
+            <p><strong>Age / Grade</strong>{registration.age} / {registration.grade}</p>
+            <p><strong>Transaction reference</strong>{payment.transactionId}</p>
+            <p><strong>Amount</strong>Rs. {Number(payment.amount).toLocaleString()}</p>
+            <p><strong>Submitted</strong>{new Date(payment.createdAt).toLocaleString()}</p>
+          </div>
+          {registration.paymentProof && <a className="button button-quiet" href={registration.paymentProof} target="_blank" rel="noreferrer">Open payment proof</a>}
+          <div className="modal-actions">
+            <Button quiet type="button" disabled={savingId === payment._id} onClick={() => review(payment, 'reject')}>Reject proof</Button>
+            <Button type="button" disabled={savingId === payment._id} onClick={() => review(payment, 'confirm')}>{savingId === payment._id ? 'Saving...' : 'Verify payment'}</Button>
+          </div>
+        </section>;
+      })}
+    </div>}
+  </PageFrame>;
 }
 function Stat({ label, value, note, icon: Icon, accent }) { return <div className={`stat-card ${accent ? 'accent' : ''}`}><div className="stat-top"><span>{label}</span><Icon size={18} /></div><strong>{value}</strong><small>{note}</small></div> }
 function SurfaceHeading({ eyebrow, title }) { return <div className="surface-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div></div> }
@@ -122,8 +188,8 @@ function RegistrationPage() {
 function PaymentPage() {
   const { id } = useParams();
   const [registration, setRegistration] = useState(null);
-  const [method, setMethod] = useState('esewa');
   const [proof, setProof] = useState(null);
+  const [transactionId, setTransactionId] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -132,38 +198,20 @@ function PaymentPage() {
     api(`/registration/${id}`).then(setRegistration).catch((e) => setError(e.message));
   }, [id]);
 
-  const submitEsewa = (result) => {
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = result.form.action;
-    Object.entries(result.form.fields).forEach(([name, value]) => {
-      const input = document.createElement('input');
-      input.type = 'hidden';
-      input.name = name;
-      input.value = String(value);
-      form.appendChild(input);
-    });
-    document.body.appendChild(form);
-    form.submit();
-  };
-
   const handlePayment = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
-      if (method === 'esewa') {
-        const result = await api('/payment/initiate', { method: 'POST', body: JSON.stringify({ registrationId: id, method: 'esewa' }) });
-        submitEsewa(result);
-      } else {
-        if (!proof) throw new Error('Please upload payment proof.');
-        if (proof.size > 5 * 1024 * 1024) throw new Error('Payment proof must be smaller than 5 MB.');
-        const body = new FormData();
-        body.append('registrationId', id);
-        body.append('proof', proof);
-        await api('/payment/upload-proof', { method: 'POST', body });
-        navigate(`/payment-success?registrationId=${encodeURIComponent(id)}`);
-      }
+      if (!transactionId.trim()) throw new Error('Enter the transaction reference shown on your payment receipt.');
+      if (!proof) throw new Error('Please upload a screenshot or photo of your payment proof.');
+      if (proof.size > 5 * 1024 * 1024) throw new Error('Payment proof must be smaller than 5 MB.');
+      const body = new FormData();
+      body.append('registrationId', id);
+      body.append('transactionId', transactionId.trim());
+      body.append('proof', proof);
+      await api('/payment/upload-proof', { method: 'POST', body });
+      navigate(`/payment-success?registrationId=${encodeURIComponent(id)}`);
     } catch (paymentError) {
       setError(paymentError.message);
     } finally {
@@ -171,9 +219,33 @@ function PaymentPage() {
     }
   };
 
-  if (!registration) return <Loading />;
+  if (!registration && !error) return <Loading />;
+  if (!registration) return <main className="login-page"><div className="login-card"><p className="eyebrow">Registration</p><h1>We could not load your registration.</h1><ErrorMessage message={error} /><a className="button button-primary" href="/register">Return to registration</a></div><Signature /></main>;
 
-  return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest /><strong>QRMUN</strong></div><p className="eyebrow">Payment</p><h1>Complete your registration.</h1><p>Delegate: <strong>{registration.name}</strong></p><div className="payment-amount">Amount Due: <strong>Rs. 1000</strong></div><form onSubmit={handlePayment} className="payment-form"><div className="payment-options"><label className="payment-option"><input type="radio" name="method" value="esewa" checked={method === 'esewa'} onChange={(e) => setMethod(e.target.value)} /><span>Pay via eSewa</span></label><label className="payment-option"><input type="radio" name="method" value="manual" checked={method === 'manual'} onChange={(e) => setMethod(e.target.value)} /><span>Bank Transfer / Other</span></label></div>{method === 'manual' && <label>Upload Proof<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(e) => setProof(e.target.files?.[0] || null)} /></label>}<ErrorMessage message={error} /><Button type="submit" disabled={loading}>{loading ? 'Processing...' : 'Confirm Payment'}</Button></form></div><Signature /></main> }
+  return <main className="login-page"><div className="login-card payment-receipt">
+    <div className="login-brand"><Crest /><strong>{conference.name}</strong></div>
+    <p className="eyebrow">Registration payment</p>
+    <h1>Pay by eSewa QR</h1>
+    <p>Scan the QR code with eSewa, complete the payment, then send us your transaction reference and proof.</p>
+    <div className="payment-amount">Amount Due: <strong>{conference.fee}</strong></div>
+    <div className="payment-qr"><img src={conference.qrImage} alt="eSewa payment QR code" /></div>
+    <div className="registration-summary">
+      <h2>Your registration details</h2>
+      <p><strong>Name:</strong> {registration.name}</p>
+      <p><strong>School:</strong> {registration.school}</p>
+      <p><strong>Email:</strong> {registration.email}</p>
+      <p><strong>Phone:</strong> {registration.phone}</p>
+      <p><strong>Age / Grade:</strong> {registration.age} / {registration.grade}</p>
+    </div>
+    <form onSubmit={handlePayment} className="payment-form">
+      <label>eSewa transaction reference<input required maxLength={100} value={transactionId} onChange={(event) => setTransactionId(event.target.value)} placeholder="Enter the transaction code from eSewa" /></label>
+      <label>Payment proof screenshot<input required type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(event) => setProof(event.target.files?.[0] || null)} /></label>
+      <small>JPG, PNG, WebP, or HEIC image up to 5 MB.</small>
+      <ErrorMessage message={error} />
+      <Button type="submit" disabled={loading}>{loading ? 'Submitting...' : 'Submit payment proof'}</Button>
+    </form>
+  </div><Signature /></main>
+}
 
 function PaymentSuccess() {
   const params = new URLSearchParams(window.location.search);
@@ -202,7 +274,90 @@ function PaymentSuccess() {
 
   if (!registrationId) return <main className="login-page"><div className="login-card"><p className="eyebrow">Confirmation</p><h1>Invalid payment link</h1><p>The payment reference is missing.</p></div><Signature /></main>;
 
-  return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest /><strong>QRMUN</strong></div><p className="eyebrow">Confirmation</p>{status === 'loading' ? <><h1>Checking payment...</h1><Loading /></> : <><h1>{status === 'verified' ? 'Payment Successful!' : status === 'paid' ? 'Payment Submitted' : status === 'pending' ? 'Payment Pending' : status === 'rejected' ? 'Payment Rejected' : status === 'failed' ? 'Payment Failed' : 'Unable to Confirm'}</h1>{error ? <ErrorMessage message={error} /> : <p>{status === 'verified' ? 'Welcome to the conference. Your registration is now official.' : status === 'paid' ? 'Your payment proof is being reviewed by the administration.' : status === 'pending' ? 'Please wait while we confirm this transaction.' : status === 'rejected' ? 'The submitted proof was rejected. Contact the conference team.' : 'Payment could not be verified. Contact the conference team.'}</p>}{delegateId && <div className="delegate-id-box">Delegate ID: <strong>{delegateId}</strong></div>}</>}<Button onClick={() => window.location.href = '/'}>Back to Home</Button></div><Signature /></main>
+  return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest /><strong>QRMUN</strong></div><p className="eyebrow">Confirmation</p>{status === 'loading' ? <><h1>Checking payment...</h1><Loading /></> : <><h1>{status === 'verified' ? 'Payment Successful!' : status === 'paid' ? 'Payment Submitted' : status === 'pending' ? 'Payment Pending' : status === 'rejected' ? 'Payment Rejected' : status === 'failed' ? 'Payment Failed' : 'Unable to Confirm'}</h1>{error ? <ErrorMessage message={error} /> : <p>{status === 'verified' ? 'Welcome to the conference. Your registration is now official.' : status === 'paid' ? 'Thanks for submitting your payment proof 😊 Our team will verify it and contact you by phone or email.' : status === 'pending' ? 'Please wait while we confirm this transaction.' : status === 'rejected' ? 'The submitted proof was rejected. Contact the conference team.' : 'Payment could not be verified. Contact the conference team.'}</p>}{delegateId && <div className="delegate-id-box">Delegate ID: <strong>{delegateId}</strong></div>}</>}<Button onClick={() => window.location.href = '/'}>Back to Home</Button></div><Signature /></main>
+}
+
+function PublicLanding() {
+  return <main className="public-site">
+    <header className="public-nav">
+      <a className="public-brand" href="/" aria-label={`${conference.name} home`}><Crest />{conference.name}</a>
+      <nav aria-label="Main navigation">
+        <a href="#committees">Committees</a>
+        <a href="#history">MUN history</a>
+        <a href="#past">Past conferences</a>
+        <a href="#details">Details</a>
+      </nav>
+      <a className="public-login" href="/login">Team login</a>
+    </header>
+    <section className="public-hero">
+      <div className="hero-copy">
+        <p className="public-eyebrow">Student conference · Dharan</p>
+        <h1>{conference.name}</h1>
+        <p className="hero-tagline">Three days of debate, research, and representing a country.</p>
+        <div className="hero-details">
+          <span><strong>Date</strong>{conference.date}</span>
+          <span><strong>Venue</strong>{conference.venue}</span>
+        </div>
+        <div className="hero-actions">
+          <a className="button button-primary" href="/register">Register as a delegate</a>
+          <a className="hero-text-link" href="#committees">See the committees</a>
+        </div>
+      </div>
+      <div className="hero-note">
+        <span>MUN / 2026</span>
+        <p>Represent a country. Make your case. Work toward a resolution.</p>
+        <a href="#about">What happens at MUN? <ArrowUpRight size={15} /></a>
+      </div>
+    </section>
+    <section className="public-section split-section" id="about">
+      <div>
+        <p className="public-eyebrow">The format</p>
+        <h2>So, what do you do at MUN?</h2>
+        <p>You take on the role of a country’s delegate. In committee, you discuss an issue, respond to other countries, and try to agree on a resolution.</p>
+        <p>No experience? That’s okay. Start by reading your committee’s topic and preparing your country’s position.</p>
+      </div>
+    </section>
+    <section className="public-section history-section" id="history">
+      <p className="public-eyebrow">A little background</p>
+      <h2>How MUN began</h2>
+      <p className="history-copy">In the 1920s, students held simulations of the League of Nations. After the United Nations was founded in 1945, students began modelling the UN instead. Those student debates grew into the Model United Nations conferences held around the world today.</p>
+    </section>
+    <section className="public-section committee-section" id="committees">
+      <div className="section-intro">
+        <div><p className="public-eyebrow">The rooms</p><h2>Choose your committee.</h2></div>
+        <p>Each committee has a different role in the United Nations.</p>
+      </div>
+      <div className="committee-grid">{conference.committees.map((committee) => <article className="committee-card" key={committee.name}><h3>{committee.name}</h3><p>{committee.focus}</p></article>)}</div>
+    </section>
+    <section className="public-section past-section" id="past">
+      <p className="public-eyebrow">From previous conferences</p>
+      <h2>Past MUN moments</h2>
+      <p className="past-intro">A few snapshots from earlier conferences. Photos and captions can be added here.</p>
+      <div className="past-gallery">
+        {conference.pastPhotos.map((photo) => <PastPhoto key={photo.src} photo={photo} />)}
+      </div>
+    </section>
+    <section className="public-section timeline-section" id="details">
+      <p className="public-eyebrow">Before you sign up</p>
+      <h2>Registration</h2>
+      <dl className="conference-facts">
+        <div><dt>Who can join</dt><dd>{conference.eligibility}</dd></div>
+        <div><dt>Delegate fee</dt><dd>{conference.fee}</dd></div>
+      </dl>
+      <a className="button button-primary details-register" href="/register">Register as a delegate</a>
+    </section>
+  </main>
+}
+
+function PastPhoto({ photo }) {
+  const isTemporaryAddress = photo.src.startsWith('blob:')
+  const [unavailable, setUnavailable] = useState(isTemporaryAddress)
+  return <figure className="past-photo">
+    {unavailable
+      ? <div className="past-photo-slot"><Image size={25} strokeWidth={1.5} /><span>{isTemporaryAddress ? 'Instagram link only works in its original session' : 'Image could not be loaded'}</span></div>
+      : <img className="past-photo-image" src={photo.src} alt={photo.alt} loading="lazy" onError={() => setUnavailable(true)} />}
+    <figcaption>Past MUN</figcaption>
+  </figure>
 }
 
 function Login({ onLogin }) { { const [kind, setKind] = useState('admin'); const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const submit = async (e) => { e.preventDefault(); try { const result = await api(kind === 'admin' ? '/auth/login' : '/auth/oc-login', { method: 'POST', body: JSON.stringify({ email, password }) }); localStorage.setItem('qrmun_token', result.token); onLogin(result.admin || result.user) } catch (err) { setError(err.message) } }; return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest /><strong>QRMUN</strong></div><p className="eyebrow">{kind === 'admin' ? 'Administration' : 'OC workspace'}</p><h1>Welcome back.</h1><p>Sign in.</p><div className="login-switch"><button className={kind === 'admin' ? 'active' : ''} onClick={() => setKind('admin')} type="button">Admin</button><button className={kind === 'oc' ? 'active' : ''} onClick={() => setKind('oc')} type="button">OC</button></div><form onSubmit={submit}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label><label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /><small>OC access is set in OC.</small></label><ErrorMessage message={error} /><Button type="submit">Sign in</Button></form></div><Signature /></main> }
@@ -210,7 +365,7 @@ function Login({ onLogin }) { { const [kind, setKind] = useState('admin'); const
 
 function PublicVerification() { const { delegateId } = useParams(); const [delegate, setDelegate] = useState(null); const [error, setError] = useState(''); useEffect(() => { api(`/public/delegate/${delegateId}`).then(setDelegate).catch((e) => setError(e.message)) }, [delegateId]); const isBackendIssue = error && /failed to fetch|network|load|fetch/i.test(error); return <main className="verification-page">{delegate ? <motion.section className="verification-card" initial={{ opacity: 0, scale: .96 }} animate={{ opacity: 1, scale: 1 }}><div className="verified-badge">✓</div><p className="verified-label">Verified delegate</p><h1>✓ VERIFIED</h1><div className="verification-rule" /><h2>{delegate.name}</h2><p className="verification-id">{delegate.delegateId}</p><div className="verification-details"><div><small>School</small><strong>{delegate.school}</strong></div><div><small>Country</small><strong>{delegate.country}</strong></div><div><small>Committee</small><strong>{delegate.committee}</strong></div></div><p className="verification-footer">QRMUN 2026 · Official delegate registry</p></motion.section> : error ? <section className="verification-card not-found"><Crest /><p className="verified-label">Public registry</p><h1>{isBackendIssue ? 'Verification service unavailable.' : 'Delegate not found.'}</h1><p>{isBackendIssue ? 'The QR check could not reach the backend. Please confirm the application is running and the API URL is configured correctly.' : <>We could not verify <strong>{delegateId}</strong>. Please check the QR code or delegate ID and try again.</>}</p></section> : <Loading />}<Signature /></main> }
 
-function AdminApp({ onLogout }) { const [menuOpen, setMenuOpen] = useState(false); const [toast, setToast] = useState(''); const notify = (message) => { setToast(message); window.setTimeout(() => setToast(''), 3000) }; return <div className="app-layout"><Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} onLogout={onLogout} /><main className="main-area"><Header onMenu={() => setMenuOpen(true)} /><Routes><Route path="/" element={<Dashboard />} /><Route path="/delegates" element={<MemberPage type="delegate" notify={notify} />} /><Route path="/volunteers" element={<MemberPage type="volunteer" notify={notify} />} /><Route path="/orientation-reports" element={<DailyReports />} /><Route path="/purchase-reports" element={<DailyReports />} /><Route path="/oc-workspace" element={<OcWorkspace user={{ role: 'Admin' }} notify={notify} />} /><Route path="/import" element={<ImportPage notify={notify} />} /><Route path="*" element={<Dashboard />} /></Routes></main><Signature />{toast && <motion.div className="toast" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>{toast}</motion.div>}</div> }
+function AdminApp({ onLogout }) { const [menuOpen, setMenuOpen] = useState(false); const [toast, setToast] = useState(''); const notify = (message) => { setToast(message); window.setTimeout(() => setToast(''), 3000) }; return <div className="app-layout"><Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} onLogout={onLogout} /><main className="main-area"><Header onMenu={() => setMenuOpen(true)} /><Routes><Route path="/" element={<Dashboard />} /><Route path="/payment-review" element={<PaymentReviewPage />} /><Route path="/delegates" element={<MemberPage type="delegate" notify={notify} />} /><Route path="/volunteers" element={<MemberPage type="volunteer" notify={notify} />} /><Route path="/orientation-reports" element={<DailyReports />} /><Route path="/purchase-reports" element={<DailyReports />} /><Route path="/oc-workspace" element={<OcWorkspace user={{ role: 'Admin' }} notify={notify} />} /><Route path="/import" element={<ImportPage notify={notify} />} /><Route path="*" element={<Dashboard />} /></Routes></main><Signature />{toast && <motion.div className="toast" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>{toast}</motion.div>}</div> }
 function OcApp({ user, onLogout }) { const [toast, setToast] = useState(''); const notify = (message) => { setToast(message); window.setTimeout(() => setToast(''), 3000) }; return <div className="app-layout"><main className="main-area"><header className="content-header"><div className="breadcrumbs"><strong>QRMUN 2026 · OC Dashboard</strong></div><button className="button button-quiet" onClick={onLogout}><LogOut size={16} />Log out</button></header><OcWorkspace user={user} notify={notify} /></main>{toast && <motion.div className="toast" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>{toast}</motion.div>}</div> }
 
 function App() {
@@ -219,7 +374,15 @@ function App() {
   const location = useLocation();
 
   useEffect(() => {
+    if (location.pathname === '/' && !localStorage.getItem('qrmun_token')) {
+      setTimeout(() => setChecking(false), 0);
+      return;
+    }
     if (location.pathname.startsWith('/delegate/')) {
+      setTimeout(() => setChecking(false), 0);
+      return;
+    }
+    if (location.pathname === '/login') {
       setTimeout(() => setChecking(false), 0);
       return;
     }
@@ -244,6 +407,8 @@ function App() {
 
   if (location.pathname.startsWith('/delegate/')) return <PublicVerification />;
   if (location.pathname === '/register') return <RegistrationPage />;
+  if (location.pathname === '/' && !admin) return <PublicLanding />;
+  if (location.pathname === '/login' && !admin) return <Login onLogin={setAdmin} />;
   if (location.pathname.startsWith('/payment/')) return <PaymentPage />;
   if (location.pathname === '/payment-success') return <PaymentSuccess />;
   if (checking) return <Loading />;

@@ -4,7 +4,7 @@ import Payment from '../models/Payment.js';
 import Delegate from '../models/delegate.js';
 import { uploadImageBuffer } from '../services/cloudinary.js';
 
-const registrationFee = Number(process.env.REGISTRATION_FEE || 1000);
+const registrationFee = Number(process.env.REGISTRATION_FEE || 2999);
 const ownsRegistration = (req, registrationId) => req.registrationAccess?.registrationId === String(registrationId);
 
 const createDelegateIfNeeded = async (registration) => {
@@ -140,8 +140,10 @@ export const getPaymentStatus = async (req, res) => {
 
 export const uploadPaymentProof = async (req, res) => {
   try {
-    const { registrationId } = req.body;
-    if (!registrationId || !req.file) return res.status(400).json({ message: 'A registration ID and payment-proof image are required' });
+    const { registrationId, transactionId } = req.body;
+    const paymentReference = String(transactionId || '').trim();
+    if (!registrationId || !req.file || !paymentReference) return res.status(400).json({ message: 'Registration, transaction reference, and payment-proof image are required' });
+    if (paymentReference.length > 100) return res.status(400).json({ message: 'Transaction reference must be 100 characters or fewer' });
     if (!ownsRegistration(req, registrationId)) return res.status(403).json({ message: 'You do not have access to this registration' });
 
     const registration = await Registration.findById(registrationId);
@@ -149,7 +151,7 @@ export const uploadPaymentProof = async (req, res) => {
     if (registration.status !== 'pending' || registration.paymentId) return res.status(409).json({ message: 'A payment has already been submitted for this registration' });
 
     const uploaded = await uploadImageBuffer(req.file.buffer, { folder: 'qrmun/payment-proofs' });
-    const payment = await new Payment({ registrationId, transactionId: `MANUAL-${crypto.randomUUID()}`, amount: registrationFee, status: 'pending', gateway: 'manual' }).save();
+    const payment = await new Payment({ registrationId, transactionId: paymentReference, amount: registrationFee, status: 'pending', gateway: 'manual' }).save();
     registration.paymentProof = uploaded.secure_url;
     registration.paymentProofPublicId = uploaded.public_id;
     registration.paymentMethod = 'manual';
@@ -161,6 +163,22 @@ export const uploadPaymentProof = async (req, res) => {
     if (error?.code === 11000) return res.status(409).json({ message: 'A payment has already been submitted for this registration' });
     if (error.name === 'CastError') return res.status(400).json({ message: 'Invalid registration ID' });
     res.status(500).json({ message: 'Unable to submit payment proof' });
+  }
+};
+
+export const listManualPaymentSubmissions = async (req, res) => {
+  try {
+    const payments = await Payment.find({ gateway: 'manual', status: 'pending' })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .populate({
+        path: 'registrationId',
+        select: 'name email phone school age grade status paymentProof createdAt',
+      })
+      .select('transactionId amount status createdAt');
+    res.json(payments.filter((payment) => payment.registrationId));
+  } catch {
+    res.status(500).json({ message: 'Unable to load payment submissions' });
   }
 };
 
