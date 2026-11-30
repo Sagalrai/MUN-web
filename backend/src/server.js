@@ -38,7 +38,18 @@ const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
   .filter(Boolean);
 
 app.use(cors({
-  origin: allowedOrigins,
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ''))) return callback(null, true);
+    if (process.env.NODE_ENV !== 'production') {
+      try {
+        const { hostname } = new URL(origin);
+        if (hostname === 'localhost' || hostname === '127.0.0.1') return callback(null, true);
+      } catch {
+        return callback(new Error('Invalid request origin'));
+      }
+    }
+    return callback(new Error('Origin is not allowed by CORS'));
+  },
   credentials: true,
 }));
 
