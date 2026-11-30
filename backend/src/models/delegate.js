@@ -26,5 +26,8 @@ delegateSchema.pre('save', async function () {
   this.delegateId = `DEL-${String(counter.seq).padStart(4, '0')}`;
 });
 
+delegateSchema.index({ committee: 1, country: 1, school: 1 });
+delegateSchema.index({ createdAt: -1 });
+
 const Delegate = mongoose.model('Delegate', delegateSchema);
 export default Delegate;

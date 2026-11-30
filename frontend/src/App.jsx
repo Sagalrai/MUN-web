@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import QRCode from 'qrcode'
 import { ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, ChevronRight, CircleUserRound, ClipboardCheck, ClipboardList, Download, Eye, FileUp, Image, LayoutDashboard, LogOut, Menu, Pencil, Plus, Search, Trash2, Users, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, NavLink, Route, Routes, useLocation, useParams, useNavigate } from 'react-router-dom'
 import './App.css'
 
@@ -29,7 +29,10 @@ const volunteerFields = [['name', 'Full name'], ['email', 'Email'], ['phone', 'P
 const blankForm = (type) => Object.fromEntries((type === 'delegate' ? delegateFields : volunteerFields).map(([key]) => [key, '']))
 
 async function api(path, options = {}) {
-  const token = localStorage.getItem('qrmun_token')
+  const isRegistrationRequest = /^\/(registration|payment)(\/|$)/.test(path)
+  const token = isRegistrationRequest
+    ? (localStorage.getItem('qrmun_registration_token') || '')
+    : (localStorage.getItem('qrmun_token') || '')
   const headers = { ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(options.headers || {}) }
   if (token) headers.Authorization = `Bearer ${token}`
   const requestPath = `/${String(path).replace(/^\/+/, '')}`
@@ -72,8 +75,13 @@ function SurfaceHeading({ eyebrow, title }) { return <div className="surface-hea
 
 function MemberPage({ type, notify }) {
   const isDelegate = type === 'delegate'; const endpoint = isDelegate ? '/delegates' : '/volunteers'; const [rows, setRows] = useState([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [query, setQuery] = useState({ search: '', committee: '', country: '', school: '', role: '' }); const [modal, setModal] = useState(null); const [detail, setDetail] = useState(null); const [qr, setQr] = useState(null)
-  const load = (signal) => { setLoading(true); setError(''); const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value)); api(`${endpoint}?${params}`, { signal }).then(setRows).catch((e) => { if (e.name !== 'AbortError') setError(e.message) }).finally(() => { if (!signal?.aborted) setLoading(false) }) }
-  useEffect(() => { const controller = new AbortController(); setRows([]); load(controller.signal); return () => controller.abort() }, [type, query.search, query.committee, query.country, query.school, query.role])
+  const load = useCallback((signal) => {
+    setLoading(true);
+    setError('');
+    const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value));
+    api(`${endpoint}?${params}`, { signal }).then(setRows).catch((e) => { if (e.name !== 'AbortError') setError(e.message) }).finally(() => { if (!signal?.aborted) setLoading(false) });
+  }, [endpoint, query]);
+  useEffect(() => { const controller = new AbortController(); const timer = window.setTimeout(() => load(controller.signal), 0); return () => { window.clearTimeout(timer); controller.abort() } }, [load])
   const remove = async (row) => { if (!window.confirm(`Delete ${row.name}? This cannot be undone.`)) return; try { await api(`${endpoint}/${isDelegate ? row.delegateId : row.volunteerId}`, { method: 'DELETE' }); notify('Record deleted'); load() } catch (e) { setError(e.message) } }
   const save = async (form) => { try { const path = modal.record ? `${endpoint}/${isDelegate ? modal.record.delegateId : modal.record.volunteerId}` : endpoint; await api(path, { method: modal.record ? 'PUT' : 'POST', body: JSON.stringify(form) }); setModal(null); notify(modal.record ? 'Record updated' : 'Record added'); load() } catch (e) { setError(e.message) } }
   const options = isDelegate ? [['committee', 'All committees'], ['country', 'All countries'], ['school', 'All schools']] : [['role', 'All roles']]
@@ -97,8 +105,10 @@ function RegistrationPage() {
     setLoading(true);
     setError('');
     try {
-      const result = await api('/registration', { method: 'POST', body: JSON.stringify(form) });
-      localStorage.setItem('qrmun_token', result.accessToken);
+      if (!/^\+977\d{10}$/.test(form.phone)) throw new Error('Enter a valid 10-digit Nepal phone number');
+      if (!Number.isInteger(Number(form.age)) || Number(form.age) < 8 || Number(form.age) > 100) throw new Error('Enter a valid age');
+      const result = await api('/registration', { method: 'POST', body: JSON.stringify({ ...form, age: Number(form.age) }) });
+      localStorage.setItem('qrmun_registration_token', result.accessToken);
       navigate(`/payment/${result.registration._id}`);
     } catch (e) {
       setError(e.message);
@@ -113,7 +123,7 @@ function PaymentPage() {
   const { id } = useParams();
   const [registration, setRegistration] = useState(null);
   const [method, setMethod] = useState('esewa');
-  const [proof, setProof] = useState('');
+  const [proof, setProof] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -122,24 +132,40 @@ function PaymentPage() {
     api(`/registration/${id}`).then(setRegistration).catch((e) => setError(e.message));
   }, [id]);
 
+  const submitEsewa = (result) => {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = result.form.action;
+    Object.entries(result.form.fields).forEach(([name, value]) => {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = String(value);
+      form.appendChild(input);
+    });
+    document.body.appendChild(form);
+    form.submit();
+  };
+
   const handlePayment = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
     try {
       if (method === 'esewa') {
-        const result = await api('/payment/initiate', { method: 'POST', body: JSON.stringify({ registrationId: id, method: 'esewa', amount: 1000 }) }); // Example amount
-        if (result.success) {
-          await api('/payment/verify', { method: 'POST', body: JSON.stringify({ registrationId: id, transactionId: 'TXN' + Date.now(), amount: 1000, gateway: 'esewa' }) });
-          navigate('/payment-success');
-        }
+        const result = await api('/payment/initiate', { method: 'POST', body: JSON.stringify({ registrationId: id, method: 'esewa' }) });
+        submitEsewa(result);
       } else {
-        if (!proof) return setError('Please upload payment proof.');
-        await api('/payment/upload-proof', { method: 'POST', body: JSON.stringify({ registrationId: id, proofUrl: proof }) });
-        navigate('/payment-success');
+        if (!proof) throw new Error('Please upload payment proof.');
+        if (proof.size > 5 * 1024 * 1024) throw new Error('Payment proof must be smaller than 5 MB.');
+        const body = new FormData();
+        body.append('registrationId', id);
+        body.append('proof', proof);
+        await api('/payment/upload-proof', { method: 'POST', body });
+        navigate(`/payment-success?registrationId=${encodeURIComponent(id)}`);
       }
-    } catch (e) {
-      setError(e.message);
+    } catch (paymentError) {
+      setError(paymentError.message);
     } finally {
       setLoading(false);
     }
@@ -147,15 +173,40 @@ function PaymentPage() {
 
   if (!registration) return <Loading />;
 
-  return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest /><strong>QRMUN</strong></div><p className="eyebrow">Payment</p><h1>Complete your registration.</h1><p>Delegate: <strong>{registration.name}</strong></p><div className="payment-amount">Amount Due: <strong>Rs. 1000</strong></div><form onSubmit={handlePayment} className="payment-form"><div className="payment-options"><label className="payment-option"><input type="radio" name="method" value="esewa" checked={method === 'esewa'} onChange={(e) => setMethod(e.target.value)} /><span>Pay via eSewa</span></label><label className="payment-option"><input type="radio" name="method" value="manual" checked={method === 'manual'} onChange={(e) => setMethod(e.target.value)} /><span>Bank Transfer / Other</span></label></div>{method === 'manual' && <label>Upload Proof<input type="file" accept="image/*" onChange={async (e) => { const file = e.target.files[0]; if (file) { const base64 = await compressPhoto(file); setProof(base64); } }} /></label>}<ErrorMessage message={error} /><Button type="submit" disabled={loading}>{loading ? 'Processing...' : 'Confirm Payment'}</Button></form></div><Signature /></main> }
+  return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest /><strong>QRMUN</strong></div><p className="eyebrow">Payment</p><h1>Complete your registration.</h1><p>Delegate: <strong>{registration.name}</strong></p><div className="payment-amount">Amount Due: <strong>Rs. 1000</strong></div><form onSubmit={handlePayment} className="payment-form"><div className="payment-options"><label className="payment-option"><input type="radio" name="method" value="esewa" checked={method === 'esewa'} onChange={(e) => setMethod(e.target.value)} /><span>Pay via eSewa</span></label><label className="payment-option"><input type="radio" name="method" value="manual" checked={method === 'manual'} onChange={(e) => setMethod(e.target.value)} /><span>Bank Transfer / Other</span></label></div>{method === 'manual' && <label>Upload Proof<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(e) => setProof(e.target.files?.[0] || null)} /></label>}<ErrorMessage message={error} /><Button type="submit" disabled={loading}>{loading ? 'Processing...' : 'Confirm Payment'}</Button></form></div><Signature /></main> }
 
 function PaymentSuccess() {
-  const [status, setStatus] = useState('verified');
-  const [delegateId, setDelegateId] = useState('DEL-0001');
+  const params = new URLSearchParams(window.location.search);
+  const registrationId = params.get('registrationId');
+  const transactionUuid = params.get('transactionUuid');
+  const [status, setStatus] = useState('loading');
+  const [delegateId, setDelegateId] = useState(null);
+  const [error, setError] = useState('');
 
-  return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest /><strong>QRMUN</strong></div><p className="eyebrow">Confirmation</p><h1>{status === 'verified' ? 'Payment Successful!' : 'Payment Submitted'}</h1><p>{status === 'verified' ? 'Welcome to the conference. Your registration is now official.' : 'Your payment is being reviewed by the administration.'}</p>{delegateId && <div className="delegate-id-box">Delegate ID: <strong>{delegateId}</strong></div>}<Button onClick={() => window.location.href = '/'} >Back to Home</Button></div><Signature /></main>
+  useEffect(() => {
+    const load = async () => {
+      try {
+        if (transactionUuid) {
+          await api('/payment/verify', { method: 'POST', body: JSON.stringify({ registrationId, transactionUuid }) });
+        }
+        const result = await api(`/payment/status/${encodeURIComponent(registrationId)}`);
+        setStatus(result.status);
+        setDelegateId(result.delegateId);
+      } catch (loadError) {
+        setError(loadError.message);
+        setStatus('error');
+      }
+    };
+    if (registrationId) load();
+  }, [registrationId, transactionUuid]);
+
+  if (!registrationId) return <main className="login-page"><div className="login-card"><p className="eyebrow">Confirmation</p><h1>Invalid payment link</h1><p>The payment reference is missing.</p></div><Signature /></main>;
+
+  return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest /><strong>QRMUN</strong></div><p className="eyebrow">Confirmation</p>{status === 'loading' ? <><h1>Checking payment...</h1><Loading /></> : <><h1>{status === 'verified' ? 'Payment Successful!' : status === 'paid' ? 'Payment Submitted' : status === 'pending' ? 'Payment Pending' : status === 'rejected' ? 'Payment Rejected' : status === 'failed' ? 'Payment Failed' : 'Unable to Confirm'}</h1>{error ? <ErrorMessage message={error} /> : <p>{status === 'verified' ? 'Welcome to the conference. Your registration is now official.' : status === 'paid' ? 'Your payment proof is being reviewed by the administration.' : status === 'pending' ? 'Please wait while we confirm this transaction.' : status === 'rejected' ? 'The submitted proof was rejected. Contact the conference team.' : 'Payment could not be verified. Contact the conference team.'}</p>}{delegateId && <div className="delegate-id-box">Delegate ID: <strong>{delegateId}</strong></div>}</>}<Button onClick={() => window.location.href = '/'}>Back to Home</Button></div><Signature /></main>
+}
 
 function Login({ onLogin }) { { const [kind, setKind] = useState('admin'); const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [error, setError] = useState(''); const submit = async (e) => { e.preventDefault(); try { const result = await api(kind === 'admin' ? '/auth/login' : '/auth/oc-login', { method: 'POST', body: JSON.stringify({ email, password }) }); localStorage.setItem('qrmun_token', result.token); onLogin(result.admin || result.user) } catch (err) { setError(err.message) } }; return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest /><strong>QRMUN</strong></div><p className="eyebrow">{kind === 'admin' ? 'Administration' : 'OC workspace'}</p><h1>Welcome back.</h1><p>Sign in.</p><div className="login-switch"><button className={kind === 'admin' ? 'active' : ''} onClick={() => setKind('admin')} type="button">Admin</button><button className={kind === 'oc' ? 'active' : ''} onClick={() => setKind('oc')} type="button">OC</button></div><form onSubmit={submit}><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label><label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required /><small>OC access is set in OC.</small></label><ErrorMessage message={error} /><Button type="submit">Sign in</Button></form></div><Signature /></main> }
+}
 
 function PublicVerification() { const { delegateId } = useParams(); const [delegate, setDelegate] = useState(null); const [error, setError] = useState(''); useEffect(() => { api(`/public/delegate/${delegateId}`).then(setDelegate).catch((e) => setError(e.message)) }, [delegateId]); const isBackendIssue = error && /failed to fetch|network|load|fetch/i.test(error); return <main className="verification-page">{delegate ? <motion.section className="verification-card" initial={{ opacity: 0, scale: .96 }} animate={{ opacity: 1, scale: 1 }}><div className="verified-badge">✓</div><p className="verified-label">Verified delegate</p><h1>✓ VERIFIED</h1><div className="verification-rule" /><h2>{delegate.name}</h2><p className="verification-id">{delegate.delegateId}</p><div className="verification-details"><div><small>School</small><strong>{delegate.school}</strong></div><div><small>Country</small><strong>{delegate.country}</strong></div><div><small>Committee</small><strong>{delegate.committee}</strong></div></div><p className="verification-footer">QRMUN 2026 · Official delegate registry</p></motion.section> : error ? <section className="verification-card not-found"><Crest /><p className="verified-label">Public registry</p><h1>{isBackendIssue ? 'Verification service unavailable.' : 'Delegate not found.'}</h1><p>{isBackendIssue ? 'The QR check could not reach the backend. Please confirm the application is running and the API URL is configured correctly.' : <>We could not verify <strong>{delegateId}</strong>. Please check the QR code or delegate ID and try again.</>}</p></section> : <Loading />}<Signature /></main> }
 

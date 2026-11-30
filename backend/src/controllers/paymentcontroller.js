@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import Registration from '../models/Registration.js';
 import Payment from '../models/Payment.js';
 import Delegate from '../models/delegate.js';
@@ -15,41 +16,147 @@ const createDelegateIfNeeded = async (registration) => {
 export const initiatePayment = async (req, res) => {
   try {
     const { registrationId, method } = req.body;
-    if (!registrationId || method !== 'manual') return res.status(400).json({ message: 'A valid registration and manual payment method are required' });
+    if (!registrationId || !['manual', 'esewa'].includes(method)) return res.status(400).json({ message: 'A valid registration and payment method are required' });
     if (!ownsRegistration(req, registrationId)) return res.status(403).json({ message: 'You do not have access to this registration' });
+
     const registration = await Registration.findById(registrationId);
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
     if (registration.status !== 'pending') return res.status(409).json({ message: 'This registration already has a payment submission' });
-    registration.paymentMethod = 'manual';
+
+    if (method === 'manual') {
+      registration.paymentMethod = 'manual';
+      await registration.save();
+      return res.json({ success: true, amount: registrationFee, message: 'Upload your payment proof to submit it for review.' });
+    }
+
+    const productCode = process.env.ESEWA_PRODUCT_CODE;
+    const secretKey = process.env.ESEWA_SECRET_KEY;
+    if (!productCode || !secretKey) return res.status(503).json({ message: 'eSewa payment is not configured yet. Use manual payment or contact the conference team.' });
+
+    const transactionUuid = `MUN-${registrationId}-${crypto.randomUUID()}`;
+    const amount = registrationFee.toFixed(2);
+    const signedFieldNames = 'total_amount,transaction_uuid,product_code';
+    const signature = crypto.createHmac('sha256', secretKey)
+      .update(`total_amount=${amount},transaction_uuid=${transactionUuid},product_code=${productCode}`)
+      .digest('base64');
+
+    const payment = await new Payment({ registrationId, transactionId: transactionUuid, amount: registrationFee, status: 'pending', gateway: 'esewa' }).save();
+    registration.paymentMethod = 'esewa';
+    registration.paymentId = payment._id;
     await registration.save();
-    res.json({ success: true, registrationId, amount: registrationFee, message: 'Upload your payment proof to submit it for review.' });
+
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].replace(/\/+$/, '');
+    res.json({
+      success: true,
+      amount: registrationFee,
+      transactionUuid,
+      form: {
+        action: process.env.ESEWA_PAYMENT_URL || 'https://rc.esewa.com.np/api/epay/main/v2/form',
+        fields: {
+          amount,
+          tax_amount: '0',
+          total_amount: amount,
+          transaction_uuid: transactionUuid,
+          product_code: productCode,
+          product_service_charge: '0',
+          product_delivery_charge: '0',
+          success_url: `${frontendUrl}/payment-success?registrationId=${encodeURIComponent(registrationId)}&transactionUuid=${encodeURIComponent(transactionUuid)}`,
+          failure_url: `${frontendUrl}/payment-failed?registrationId=${encodeURIComponent(registrationId)}&transactionUuid=${encodeURIComponent(transactionUuid)}`,
+          signed_field_names: signedFieldNames,
+          signature
+        }
+      }
+    });
   } catch (error) {
+    if (error?.code === 11000) return res.status(409).json({ message: 'A payment transaction for this registration already exists' });
     if (error.name === 'CastError') return res.status(400).json({ message: 'Invalid registration ID' });
     res.status(500).json({ message: 'Unable to start payment' });
   }
 };
 
-// A browser must never be able to mark a payment successful. Add a verified
-// gateway webhook here before enabling online-gateway payments.
-export const verifyPayment = async (req, res) => res.status(501).json({ message: 'Online payment verification is not configured yet' });
+export const verifyPayment = async (req, res) => {
+  try {
+    const { registrationId, transactionUuid } = req.body;
+    if (!registrationId || !transactionUuid) return res.status(400).json({ message: 'Registration and transaction references are required' });
+    if (!ownsRegistration(req, registrationId)) return res.status(403).json({ message: 'You do not have access to this registration' });
+
+    const registration = await Registration.findById(registrationId);
+    if (!registration?.paymentId) return res.status(404).json({ message: 'Payment record not found' });
+    const payment = await Payment.findById(registration.paymentId);
+    if (!payment || payment.transactionId !== transactionUuid) return res.status(404).json({ message: 'Payment transaction not found' });
+    if (payment.gateway !== 'esewa') return res.status(400).json({ message: 'This payment is not an eSewa transaction' });
+
+    const productCode = process.env.ESEWA_PRODUCT_CODE;
+    if (!productCode) return res.status(503).json({ message: 'eSewa verification is not configured' });
+    const verifyUrl = new URL(process.env.ESEWA_VERIFY_URL || 'https://rc.esewa.com.np/api/epay/transaction/status/');
+    verifyUrl.searchParams.set('product_code', productCode);
+    verifyUrl.searchParams.set('total_amount', payment.amount.toFixed(2));
+    verifyUrl.searchParams.set('transaction_uuid', transactionUuid);
+
+    const response = await fetch(verifyUrl, { headers: { Accept: 'application/json' } });
+    if (!response.ok) return res.status(502).json({ message: 'Unable to verify payment with eSewa' });
+    const result = await response.json();
+
+    const resultMatchesTransaction = result.transaction_uuid === transactionUuid
+      && (!result.product_code || result.product_code === productCode)
+      && (!result.total_amount || Number(result.total_amount) === Number(payment.amount));
+
+    if (result.status === 'COMPLETE' && resultMatchesTransaction) {
+      payment.status = 'success';
+      await payment.save();
+      registration.status = 'verified';
+      await registration.save();
+      const delegate = await createDelegateIfNeeded(registration);
+      return res.json({ success: true, status: 'verified', delegateId: delegate.delegateId });
+    }
+
+    if (result.status === 'PENDING') return res.json({ success: false, status: 'pending', message: 'Payment is still pending' });
+
+    payment.status = 'failed';
+    await payment.save();
+    registration.status = 'failed';
+    await registration.save();
+    return res.json({ success: false, status: 'failed', message: 'Payment failed or was not completed' });
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to verify payment' });
+  }
+};
+
+export const getPaymentStatus = async (req, res) => {
+  try {
+    if (!ownsRegistration(req, req.params.registrationId)) return res.status(403).json({ message: 'You do not have access to this registration' });
+    const registration = await Registration.findById(req.params.registrationId).select('name email status paymentMethod paymentId');
+    if (!registration) return res.status(404).json({ message: 'Registration not found' });
+    let delegateId = null;
+    if (registration.status === 'verified') {
+      const delegate = await Delegate.findOne({ email: registration.email }).select('delegateId');
+      delegateId = delegate?.delegateId || null;
+    }
+    res.json({ status: registration.status, paymentMethod: registration.paymentMethod, delegateId, name: registration.name });
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to load payment status' });
+  }
+};
 
 export const uploadPaymentProof = async (req, res) => {
   try {
     const { registrationId } = req.body;
     if (!registrationId || !req.file) return res.status(400).json({ message: 'A registration ID and payment-proof image are required' });
     if (!ownsRegistration(req, registrationId)) return res.status(403).json({ message: 'You do not have access to this registration' });
+
     const registration = await Registration.findById(registrationId);
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
     if (registration.status !== 'pending' || registration.paymentId) return res.status(409).json({ message: 'A payment has already been submitted for this registration' });
+
     const uploaded = await uploadImageBuffer(req.file.buffer, { folder: 'qrmun/payment-proofs' });
-    const payment = await new Payment({ registrationId, transactionId: `MANUAL-${registrationId}`, amount: registrationFee, status: 'pending', gateway: 'manual' }).save();
+    const payment = await new Payment({ registrationId, transactionId: `MANUAL-${crypto.randomUUID()}`, amount: registrationFee, status: 'pending', gateway: 'manual' }).save();
     registration.paymentProof = uploaded.secure_url;
     registration.paymentProofPublicId = uploaded.public_id;
     registration.paymentMethod = 'manual';
     registration.paymentId = payment._id;
     registration.status = 'paid';
     await registration.save();
-    res.status(201).json({ success: true, status: registration.status, message: 'Payment proof submitted for review.' });
+    res.status(201).json({ success: true, status: 'paid', message: 'Payment proof submitted for review.' });
   } catch (error) {
     if (error?.code === 11000) return res.status(409).json({ message: 'A payment has already been submitted for this registration' });
     if (error.name === 'CastError') return res.status(400).json({ message: 'Invalid registration ID' });
@@ -63,6 +170,7 @@ export const confirmManualPayment = async (req, res) => {
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
     if (registration.status === 'verified') return res.status(409).json({ message: 'Payment is already verified' });
     if (registration.status !== 'paid' || !registration.paymentId) return res.status(400).json({ message: 'No submitted payment proof exists for this registration' });
+
     const payment = await Payment.findById(registration.paymentId);
     if (!payment) return res.status(400).json({ message: 'Payment record not found' });
     payment.status = 'success';
@@ -74,5 +182,24 @@ export const confirmManualPayment = async (req, res) => {
   } catch (error) {
     if (error.name === 'CastError') return res.status(400).json({ message: 'Invalid registration ID' });
     res.status(500).json({ message: 'Unable to confirm payment' });
+  }
+};
+
+export const rejectManualPayment = async (req, res) => {
+  try {
+    const registration = await Registration.findById(req.params.registrationId);
+    if (!registration) return res.status(404).json({ message: 'Registration not found' });
+    if (registration.status !== 'paid' || !registration.paymentId) return res.status(400).json({ message: 'No submitted payment proof exists for this registration' });
+
+    const payment = await Payment.findById(registration.paymentId);
+    if (payment) {
+      payment.status = 'rejected';
+      await payment.save();
+    }
+    registration.status = 'rejected';
+    await registration.save();
+    res.json({ success: true, status: 'rejected', message: 'Payment proof rejected' });
+  } catch (error) {
+    res.status(500).json({ message: 'Unable to reject payment' });
   }
 };

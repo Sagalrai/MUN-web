@@ -12,7 +12,7 @@ const paymentSchema = new mongoose.Schema(
     amount: { type: Number, required: true },
     status: {
       type: String,
-      enum: ['pending', 'success', 'failed'],
+      enum: ['pending', 'success', 'failed', 'rejected'],
       default: 'pending'
     },
     gateway: { type: String, required: true }, // e.g., 'esewa', 'manual'
@@ -20,6 +20,8 @@ const paymentSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+paymentSchema.index({ gateway: 1, status: 1, createdAt: -1 });
 
 const Payment = mongoose.model('Payment', paymentSchema);
 export default Payment;

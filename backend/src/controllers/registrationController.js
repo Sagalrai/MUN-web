@@ -14,22 +14,37 @@ export const createRegistration = async (req, res) => {
     if (!name?.trim() || !email?.trim() || !phone?.trim() || !school?.trim() || !age || !grade?.trim()) {
       return res.status(400).json({ message: 'All fields are required' });
     }
+    if (name.trim().length < 2 || name.trim().length > 100) return res.status(400).json({ message: 'Enter a valid full name' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return res.status(400).json({ message: 'Enter a valid email address' });
     if (!/^\+977\d{10}$/.test(phone)) return res.status(400).json({ message: 'Enter a valid Nepal phone number' });
     if (!Number.isInteger(Number(age)) || Number(age) < 8 || Number(age) > 100) return res.status(400).json({ message: 'Enter a valid age' });
+    if (school.trim().length > 150 || grade.trim().length > 100) return res.status(400).json({ message: 'School or grade information is too long' });
 
-    // Check if already registered
-    const existingRegistration = await Registration.findOne({ email: email.toLowerCase().trim() });
+    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedPhone = phone.trim();
+
+    // Resume an unfinished registration instead of creating a duplicate record.
+    const existingRegistration = await Registration.findOne({ email: normalizedEmail });
     if (existingRegistration) {
-      return res.status(409).json({ message: 'This email already has a registration. Please use the original registration link or contact the conference team.' });
+      if (existingRegistration.status === 'pending') {
+        return res.status(200).json({
+          registration: existingRegistration,
+          accessToken: registrationToken(existingRegistration),
+          resumed: true
+        });
+      }
+      return res.status(409).json({
+        message: 'This email already has a completed or rejected registration. Please contact the conference team.'
+      });
     }
 
     const registration = new Registration({
-      name,
-      email,
-      phone,
-      school,
-      age,
-      grade
+      name: name.trim(),
+      email: normalizedEmail,
+      phone: normalizedPhone,
+      school: school.trim(),
+      age: Number(age),
+      grade: grade.trim()
     });
 
     const savedRegistration = await registration.save();
