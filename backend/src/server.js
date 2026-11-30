@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import connectDB from './config/db.js';
+import { upsertAdminAccount } from './services/adminProvisioning.js';
 import delegateRoutes from './routes/delegateRoutes.js';
 import ocRoutes from './routes/ocRoutes.js';
 import volunteerRoutes from './routes/volunteerRoutes.js';
@@ -96,6 +97,9 @@ const PORT = process.env.PORT || 5000;
 const startServer = async () => {
   try {
     await connectDB();
+    if (process.env.ADMIN_BOOTSTRAP_ON_START === 'true') {
+      await upsertAdminAccount();
+    }
     const server = app.listen(PORT, '0.0.0.0', () => console.log(`Server running on port ${PORT}`));
 
     const shutdown = async (signal) => {

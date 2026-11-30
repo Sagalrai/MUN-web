@@ -9,7 +9,7 @@
     "seed": "node src/seed.js",
     "admin:upsert": "node src/upsertAdmin.js",
     "test": "npm run check",
-    "check": "node --check src/server.js && node --check src/seed.js && node --check src/upsertAdmin.js"
+    "check": "node --check src/server.js && node --check src/seed.js && node --check src/upsertAdmin.js && node --check src/services/adminProvisioning.js"
   },
   "keywords": [],
   "author": "",
