@@ -77,6 +77,7 @@ function PaymentReviewPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState('');
+  const [proofPreview, setProofPreview] = useState('');
 
   const loadPayments = useCallback(async () => {
     setLoading(true);
@@ -109,6 +110,31 @@ function PaymentReviewPage() {
     }
   };
 
+  const openProof = async (registration) => {
+    setError('');
+    if (registration.paymentProof) {
+      setProofPreview(registration.paymentProof);
+      return;
+    }
+    try {
+      const response = await fetch(`${API_URL}/payment/admin/proof/${registration._id}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('qrmun_token') || ''}` },
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.message || 'Unable to load payment proof');
+      }
+      setProofPreview(URL.createObjectURL(await response.blob()));
+    } catch (proofError) {
+      setError(proofError.message);
+    }
+  };
+
+  const closeProof = () => {
+    if (proofPreview.startsWith('blob:')) URL.revokeObjectURL(proofPreview);
+    setProofPreview('');
+  };
+
   return <PageFrame>
     <SectionHeading eyebrow="Admin only" title="Payment review" description="Review submitted eSewa references and payment proof. Contact delegates by phone or email if needed." action={<Button quiet onClick={loadPayments}>Refresh</Button>} />
     <ErrorMessage message={error} />
@@ -126,7 +152,7 @@ function PaymentReviewPage() {
             <p><strong>Amount</strong>Rs. {Number(payment.amount).toLocaleString()}</p>
             <p><strong>Submitted</strong>{new Date(payment.createdAt).toLocaleString()}</p>
           </div>
-          {registration.paymentProof && <a className="button button-quiet" href={registration.paymentProof} target="_blank" rel="noreferrer">Open payment proof</a>}
+          <Button quiet type="button" onClick={() => openProof(registration)}>View payment proof</Button>
           <div className="modal-actions">
             <Button quiet type="button" disabled={savingId === payment._id} onClick={() => review(payment, 'reject')}>Reject proof</Button>
             <Button type="button" disabled={savingId === payment._id} onClick={() => review(payment, 'confirm')}>{savingId === payment._id ? 'Saving...' : 'Verify payment'}</Button>
@@ -134,6 +160,7 @@ function PaymentReviewPage() {
         </section>;
       })}
     </div>}
+    {proofPreview && <Modal onClose={closeProof}><img className="receipt-preview" src={proofPreview} alt="Delegate payment proof" /></Modal>}
   </PageFrame>;
 }
 function Stat({ label, value, note, icon: Icon, accent }) { return <div className={`stat-card ${accent ? 'accent' : ''}`}><div className="stat-top"><span>{label}</span><Icon size={18} /></div><strong>{value}</strong><small>{note}</small></div> }

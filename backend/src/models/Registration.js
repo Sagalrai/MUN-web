@@ -20,6 +20,8 @@ const registrationSchema = new mongoose.Schema(
     },
     paymentProof: { type: String },
     paymentProofPublicId: { type: String },
+    paymentProofData: { type: Buffer, select: false },
+    paymentProofContentType: { type: String },
     paymentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment' }
   },
   { timestamps: true }

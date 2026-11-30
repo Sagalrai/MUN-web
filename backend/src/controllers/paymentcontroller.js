@@ -150,10 +150,24 @@ export const uploadPaymentProof = async (req, res) => {
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
     if (registration.status !== 'pending' || registration.paymentId) return res.status(409).json({ message: 'A payment has already been submitted for this registration' });
 
-    const uploaded = await uploadImageBuffer(req.file.buffer, { folder: 'qrmun/payment-proofs' });
+    const cloudinaryConfigured = process.env.CLOUDINARY_CLOUD_NAME
+      && process.env.CLOUDINARY_API_KEY
+      && process.env.CLOUDINARY_API_SECRET;
+    const uploaded = cloudinaryConfigured
+      ? await uploadImageBuffer(req.file.buffer, { folder: 'qrmun/payment-proofs' })
+      : null;
     const payment = await new Payment({ registrationId, transactionId: paymentReference, amount: registrationFee, status: 'pending', gateway: 'manual' }).save();
-    registration.paymentProof = uploaded.secure_url;
-    registration.paymentProofPublicId = uploaded.public_id;
+    if (uploaded) {
+      registration.paymentProof = uploaded.secure_url;
+      registration.paymentProofPublicId = uploaded.public_id;
+      registration.paymentProofData = undefined;
+      registration.paymentProofContentType = undefined;
+    } else {
+      registration.paymentProofData = req.file.buffer;
+      registration.paymentProofContentType = req.file.mimetype;
+      registration.paymentProof = undefined;
+      registration.paymentProofPublicId = undefined;
+    }
     registration.paymentMethod = 'manual';
     registration.paymentId = payment._id;
     registration.status = 'paid';
@@ -163,6 +177,24 @@ export const uploadPaymentProof = async (req, res) => {
     if (error?.code === 11000) return res.status(409).json({ message: 'A payment has already been submitted for this registration' });
     if (error.name === 'CastError') return res.status(400).json({ message: 'Invalid registration ID' });
     res.status(500).json({ message: 'Unable to submit payment proof' });
+  }
+};
+
+export const getManualPaymentProof = async (req, res) => {
+  try {
+    const registration = await Registration.findById(req.params.registrationId)
+      .select('+paymentProofData paymentProof paymentProofContentType');
+    if (!registration) return res.status(404).json({ message: 'Registration not found' });
+    if (registration.paymentProof) return res.redirect(registration.paymentProof);
+    if (!registration.paymentProofData || !registration.paymentProofContentType) {
+      return res.status(404).json({ message: 'Payment proof not found' });
+    }
+    res.set('Content-Type', registration.paymentProofContentType);
+    res.set('Cache-Control', 'private, no-store');
+    res.send(registration.paymentProofData);
+  } catch (error) {
+    if (error.name === 'CastError') return res.status(400).json({ message: 'Invalid registration ID' });
+    res.status(500).json({ message: 'Unable to load payment proof' });
   }
 };
 
