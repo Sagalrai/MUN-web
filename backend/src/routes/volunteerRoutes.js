@@ -10,7 +10,18 @@ import {
 } from '../controllers/volunteerController.js';
 
 const router = express.Router();
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (req, file, callback) => callback(null, supportedImageTypes.has(file.mimetype)) });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, callback) => {
+    if (!supportedImageTypes.has(file.mimetype)) {
+      const error = new Error('OC photo must be a JPEG, PNG, WebP, HEIC, or HEIF image');
+      error.status = 400;
+      return callback(error);
+    }
+    callback(null, true);
+  },
+});
 
 router.get('/', getVolunteers);
 router.get('/:id', getVolunteerById);
