@@ -7,7 +7,7 @@
 .sidebar-brand { display: flex; align-items: center; gap: 11px; padding: 0 10px 43px; }
 .sidebar-brand strong { display: block; font-size: 15px; letter-spacing: 2px; }
 .sidebar-brand small, .user-chip small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
-.crest { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font-family: 'Playfair Display', serif; font-size: 20px; }
+.crest { display: block; width: 46px; height: 34px; flex-shrink: 0; object-fit: contain; mix-blend-mode: multiply; }
 .nav-label, .eyebrow { margin: 0 10px 10px; color: var(--accent); font-family: var(--mono); font-size: 10px; letter-spacing: 1.3px; text-transform: uppercase; }
 .main-nav { display: grid; gap: 3px; }
 .nav-item { display: flex; align-items: center; gap: 11px; width: 100%; padding: 11px 12px; border: 0; color: #746f66; background: transparent; font-size: 13px; text-align: left; text-decoration: none; }
