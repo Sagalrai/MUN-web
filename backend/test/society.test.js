@@ -17,6 +17,7 @@ import {
   getPublicEvents,
   getPublicGallery,
   getPublicSociety,
+  uploadSocietyImage,
   updateSocietyProfile,
 } from '../src/controllers/societyController.js';
 
@@ -139,6 +140,52 @@ test('only one website creator profile can be created', async () => {
   } finally {
     SocietyWebsiteCreator.findOne = originalFindOne;
     SocietyWebsiteCreator.create = originalCreate;
+  }
+});
+
+test('local society image uploads work without Cloudinary credentials', async () => {
+  const keys = ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET', 'NODE_ENV'];
+  const original = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  for (const key of keys.slice(0, 3)) delete process.env[key];
+  process.env.NODE_ENV = 'development';
+  const image = Buffer.from('small test image');
+  const res = response();
+  try {
+    await uploadSocietyImage({
+      body: { folder: 'board' },
+      file: { buffer: image, mimetype: 'image/png' },
+      hostname: 'localhost',
+    }, res);
+    assert.equal(res.statusCode, 201);
+    assert.equal(res.body.url, `data:image/png;base64,${image.toString('base64')}`);
+    assert.equal(res.body.publicId, '');
+  } finally {
+    for (const key of keys) {
+      if (original[key] === undefined) delete process.env[key];
+      else process.env[key] = original[key];
+    }
+  }
+});
+
+test('production society image uploads require Cloudinary credentials', async () => {
+  const keys = ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET', 'NODE_ENV'];
+  const original = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  for (const key of keys.slice(0, 3)) delete process.env[key];
+  process.env.NODE_ENV = 'production';
+  const res = response();
+  try {
+    await uploadSocietyImage({
+      body: { folder: 'board' },
+      file: { buffer: Buffer.from('small test image'), mimetype: 'image/png' },
+      hostname: 'localhost',
+    }, res);
+    assert.equal(res.statusCode, 503);
+    assert.match(res.body.message, /Configure Cloudinary/);
+  } finally {
+    for (const key of keys) {
+      if (original[key] === undefined) delete process.env[key];
+      else process.env[key] = original[key];
+    }
   }
 });
 

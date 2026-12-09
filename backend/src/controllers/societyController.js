@@ -335,6 +335,16 @@ export const uploadSocietyImage = async (req, res) => {
   const folder = imageFolders[req.body.folder];
   if (!folder) return res.status(400).json({ message: 'Choose a valid image destination' });
   if (!req.file) return res.status(400).json({ message: 'Select an image to upload' });
+  const cloudinaryConfigured = process.env.CLOUDINARY_CLOUD_NAME
+    && process.env.CLOUDINARY_API_KEY
+    && process.env.CLOUDINARY_API_SECRET;
+  if (!cloudinaryConfigured) {
+    if (process.env.NODE_ENV === 'production' || !['localhost', '127.0.0.1'].includes(req.hostname)) {
+      return res.status(503).json({ message: 'Photo uploads are unavailable. Configure Cloudinary before adding profile photos.' });
+    }
+    const imageUrl = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
+    return res.status(201).json({ url: imageUrl, publicId: '' });
+  }
   try {
     const image = await uploadImageBuffer(req.file.buffer, { folder });
     res.status(201).json({ url: image.secure_url, publicId: image.public_id });

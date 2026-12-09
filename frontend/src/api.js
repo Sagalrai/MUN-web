@@ -22,7 +22,12 @@ export async function api(path, options = {}) {
   }
   if (token) headers.Authorization = `Bearer ${token}`
   const requestPath = `/${String(path).replace(/^\/+/, '')}`
-  const response = await fetch(`${API_URL}${requestPath}`, { ...options, headers })
+  let response
+  try {
+    response = await fetch(`${API_URL}${requestPath}`, { ...options, headers })
+  } catch {
+    throw new Error(`Can't reach the website API at ${API_URL}. Start the backend and check its database connection, then try again.`)
+  }
   const data = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(data.message || 'Something went wrong')
   return data

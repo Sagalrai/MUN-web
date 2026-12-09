@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pencil, Plus, Save, Trash2, X } from 'lucide-react'
 import { api } from './api'
+import { compressPhoto } from './image'
 
 const resourceTabs = [
   ['board', 'Board'],
@@ -114,7 +115,7 @@ function recordToForm(resource, record = {}) {
   const form = {}
   for (const [field, , type, , choices] of resourceFields[resource]) {
     form[field] = record[field] ?? (
-      type === 'checkbox' ? false
+      type === 'checkbox' ? (field === 'published' && ['board', 'oc'].includes(resource))
         : type === 'select' ? (resource === 'events' && field === 'status' ? 'draft' : choices[0])
           : type === 'number' ? 0
             : ''
@@ -198,7 +199,7 @@ function AssetPicker({ label, current, onChange, onRemove, multiple = false, req
   useEffect(() => {
     return () => { if (preview) URL.revokeObjectURL(preview) }
   }, [preview])
-  return <div className="society-asset-picker"><label>{label}{(preview || current) && !multiple && <img className="society-admin-preview" src={preview || current} alt="Selected image preview" />}<input type="file" accept="image/jpeg,image/png,image/webp" multiple={multiple} required={required} onChange={(event) => { const files = [...event.target.files]; const file = multiple ? files : files[0] || null; setSelected(multiple ? null : file); setPreview(file && !multiple ? URL.createObjectURL(file) : ''); onChange(file); event.target.value = '' }} />{selected && <small className="society-upload-selected">Selected: {selected.name}</small>}</label>{current && onRemove && <button className="button button-quiet society-remove-image" type="button" onClick={() => { setSelected(null); setPreview(''); onRemove() }}>Remove photo</button>}</div>
+  return <div className="society-asset-picker"><label>{label}{(preview || current) && !multiple && <img className="society-admin-preview" src={preview || current} alt="Selected image preview" />}<input type="file" accept="image/jpeg,image/png,image/webp" multiple={multiple} required={required} onChange={(event) => { const files = [...event.target.files]; const file = multiple ? files : files[0] || null; setSelected(multiple ? null : file); setPreview(file && !multiple ? URL.createObjectURL(file) : ''); onChange(file); event.target.value = '' }} /><small>Choose a JPG, PNG or WebP image under 8 MB. New team profiles require a photo.</small>{selected && <small className="society-upload-selected">Selected: {selected.name}</small>}</label>{current && onRemove && <button className="button button-quiet society-remove-image" type="button" onClick={() => { setSelected(null); setPreview(''); onRemove() }}>Remove photo</button>}</div>
 }
 
 function SocietyManagementPage({ notify }) {
@@ -290,7 +291,8 @@ function SocietyManagementPage({ notify }) {
         payload = recordPayload(tab, form)
         if (asset) {
           const folder = ['board', 'history', 'oc', 'websiteCreator'].includes(tab) ? tab : tab === 'initiatives' ? 'initiatives' : tab === 'gallery' ? 'gallery' : tab === 'events' ? 'events' : 'activities'
-          const image = await uploadOne(asset, folder)
+          const imageFile = ['board', 'oc', 'websiteCreator'].includes(tab) ? await compressPhoto(asset) : asset
+          const image = await uploadOne(imageFile, folder)
           if (['board', 'history', 'oc', 'websiteCreator'].includes(tab)) {
             payload.photo = image.url
             payload.photoPublicId = image.publicId
@@ -372,9 +374,10 @@ function SocietyManagementPage({ notify }) {
   return <div className="page-content society-admin-page">
     <div className="section-heading"><div><p className="eyebrow">Organization content</p><h1>Society management</h1><p className="heading-description">Manage what visitors see across Parivartan Society pages.</p></div></div>
     <div className="society-admin-tabs">{[['profile', 'Society information'], ...resourceTabs].map(([key, label]) => <button className={tab === key ? 'active' : ''} key={key} onClick={() => changeTab(key)}>{label}</button>)}</div>
-    {error && <p className="message error">{error}</p>}
+    {error && <p className="message error" role="alert">{error}</p>}
     {tab !== 'profile' && <section className="surface society-admin-list">
       <div className="surface-heading"><div><p className="eyebrow">Published and draft content</p><h2>{resourceTabs.find(([key]) => key === tab)?.[1]}</h2></div>{canAddRecord && <button className="button button-primary" onClick={() => edit(null)}><Plus size={15} />Add item</button>}</div>
+      {tab === 'websiteCreator' && content?.websiteCreator && <p className="society-admin-note">There is one Website Creator profile. Choose Edit to update it.</p>}
       {recordList.length ? recordList.map((item) => <article className="society-admin-row" key={item._id}>
         <div>{item[imageField] && <img src={item[imageField]} alt="" />}<span><strong>{item.name || item.title || item.caption || item.image || 'Untitled item'}</strong><small>{item.position || item.designation || item.category || item.status || (item.published ? 'Published' : 'Hidden')}</small></span></div>
         <span className="society-admin-actions"><button className="row-action" title="Edit" onClick={() => edit(item)}><Pencil size={15} /></button><button className="row-action danger" title="Delete" onClick={() => remove(item)}><Trash2 size={15} /></button></span>

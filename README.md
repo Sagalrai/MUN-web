@@ -47,19 +47,19 @@ Sign in as an administrator and open **Conferences** to:
 
 The public website reads the active conference configuration from the API. Registration is shown only while the conference is upcoming/active, registration is enabled, and its deadline has not passed. The API independently enforces the same rule.
 
-Image uploads require Cloudinary credentials. If no logo is uploaded, the existing QRMUN logo remains as a visual fallback.
+Conference logo, cover, and payment QR uploads require Cloudinary credentials. Society image uploads use Cloudinary when configured. For local development on `localhost` or `127.0.0.1`, compressed society images are stored with their MongoDB records when Cloudinary is not configured; production uploads require Cloudinary. If no conference logo is uploaded, the existing QRMUN logo remains as a visual fallback.
 
 ## Society website and events
 
 The public root (`/`) is the Parivartan Society website. Its About, History, Activities, Team, Gallery, and Events pages read published content from the society API. Administrators can edit the society profile and manage this content from **Society content** in the dashboard. Draft or unpublished records remain hidden from public endpoints.
 
-Use the **Board**, **Organising committee**, and **Website creator** tabs to manage leadership profiles. Board and OC records include name, designation, phone, Cloudinary photo, display order, and publication status. The website creator is managed as a single, separate profile and appears in its own recognition section. Public team sections are omitted when there are no published records.
+Use the **Board**, **Organising committee**, and **Website creator** tabs to manage leadership profiles. Board and OC records include name, designation, phone, profile photo, display order, and publication status. New Board and OC profiles are published by default; uncheck **Published** to keep one hidden. The website creator is managed as a single, separate profile and appears in its own recognition section. Use **Edit** to update the existing creator profile. Public team sections are omitted when there are no published records.
 
 Use the Events editor for general society programs such as workshops and youth summits. Add start/end times, venue, fee, registration window, contact details, and an optional registration URL. The public listing is at `/events`; each event has a detail page at `/events/<slug>`. Registration buttons only appear during the configured registration window.
 
 MUN editions remain Conference records and are not duplicated as general events. The society homepage can feature a conference or a general event, and the public MUN pages are available at `/mun` for the active edition and `/mun/<slug>` for a specific edition. The MUN page continues to use that edition's branding, registration state, committees, dates, venue, announcements, and contact details.
 
-Use **Society content** to upload profile, board, activity, gallery, event, and featured-initiative images. Configure Cloudinary in the backend environment as described in [DEPLOYMENT.md](./DEPLOYMENT.md). For an initiative banner, select a conference or published event as its destination, or provide an HTTPS/HTTP URL.
+Use **Society content** to upload profile, board, activity, gallery, event, and featured-initiative images. Configure Cloudinary for production image uploads as described in [DEPLOYMENT.md](./DEPLOYMENT.md). Local development can save compressed society images in MongoDB without Cloudinary. For an initiative banner, select a conference or published event as its destination, or provide an HTTPS/HTTP URL.
 
 ## Data separation and access
 

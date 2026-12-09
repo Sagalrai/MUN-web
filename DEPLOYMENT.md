@@ -52,7 +52,7 @@ Set `FRONTEND_URL` to the exact deployed frontend origin. Multiple origins can b
 
 To create or update only the admin account, run `npm run admin:upsert` in the backend shell. Alternatively, set `ADMIN_BOOTSTRAP_ON_START=true`; the server will synchronize the configured account before accepting requests. **This reapplies the configured password on every backend restart.** After one successful startup, set the flag back to `false` unless repeated synchronization is specifically wanted. Missing credentials cause startup failure when this flag is enabled.
 
-Run the first migration before accepting API traffic. If Cloudinary is not configured, public/default assets and manual payment-proof database storage remain available, but conference logo/cover/QR uploads will return a configuration error.
+Run the first migration before accepting API traffic. Configure Cloudinary for production conference and society image uploads. When running locally on `localhost` or `127.0.0.1`, society uploads can fall back to compressed image data stored in MongoDB; this fallback is disabled in production and for non-local hosts. Without Cloudinary, conference logo/cover/QR uploads return a configuration error.
 
 Health check:
 
@@ -77,11 +77,11 @@ OC access is bound to the conference on the OC account and is checked by the API
 
 The society website is served from `/`; public sections include `/about`, `/history`, `/activities`, `/team`, `/gallery`, and `/events`. Sign in as an administrator and open **Society content** to edit the organization profile, contact and social links, board members, history milestones, activities, gallery, featured initiatives, and general events. Only published records are shown publicly.
 
-Use the **Board** and **Organising committee** tabs to add, edit, order, publish, and remove team profiles. Each new profile requires a photo upload and can include a public phone number. The separate **Website creator** tab manages one featured creator profile. Images use Cloudinary, and these sections remain hidden when their corresponding member lists are empty.
+Use the **Board** and **Organising committee** tabs to add, edit, order, publish, and remove team profiles. Each new profile requires a photo upload and can include a public phone number. New Board and OC profiles are published by default. The separate **Website creator** tab manages one featured creator profile; edit the existing profile rather than creating a second. Production image uploads use Cloudinary. Local society image uploads can fall back to compressed image data stored in MongoDB when the backend host is `localhost` or `127.0.0.1`.
 
 Create non-MUN programs in the Events section, including date/time, venue, registration dates, fee, and optional registration URL. The public event listing combines these with conference editions. A general event has a detail URL at `/events/<slug>`; MUN editions retain `/mun` and `/mun/<conference-slug>` and their existing conference-scoped registration and payment flows.
 
-Society photos, event covers, gallery images, and featured initiative images use the configured Cloudinary account. Society event links accept relative paths or HTTP(S) URLs; featured initiative external destinations must use HTTP(S). For a featured MUN initiative, choose an existing non-draft conference; for an event initiative, choose a published event.
+Society photos, event covers, gallery images, and featured initiative images use the configured Cloudinary account in production. The development-only local fallback stores compressed image data in MongoDB and is not suitable for production-scale media. Society event links accept relative paths or HTTP(S) URLs; featured initiative external destinations must use HTTP(S). For a featured MUN initiative, choose an existing non-draft conference; for an event initiative, choose a published event.
 
 ## Frontend
 
