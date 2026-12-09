@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link, Route, Routes, useParams } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, CalendarDays, Mail, MapPin, Phone, Users } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CalendarDays, Mail, MapPin, Phone } from 'lucide-react'
 import { api } from './api'
 import './SocietySite.css'
 
 const emptySociety = {
   profile: { name: 'Parivartan Society', shortName: 'Parivartan', contact: {}, socialLinks: {} },
   board: [],
+  ocMembers: [],
+  websiteCreator: null,
   history: [],
   activities: [],
   gallery: [],
@@ -82,7 +84,7 @@ function InitiativeLink({ href, children, className }) {
 
 function SocietyHome() {
   const { data, error, loading } = useResource('/society')
-  const { profile, board, history, activities, gallery, initiatives } = data || emptySociety
+  const { profile, board, ocMembers, websiteCreator, history, activities, gallery, initiatives } = data || emptySociety
   const featured = initiatives?.[0]
   const heroPhoto = profile.homePhoto1 || profile.heroImage || featured?.image || gallery?.find((item) => item.image)?.image || activities?.find((item) => item.coverImage)?.coverImage || ''
   const heroPhotoAlt = profile.homePhoto1 || profile.heroImage ? profile.name : gallery?.find((item) => item.image)?.caption || featured?.title || 'Parivartan Society community'
@@ -152,10 +154,7 @@ function SocietyHome() {
           <div className="society-milestone-list">{history.slice(0, 3).map((item) => <article key={item._id}><time>{formatDate(item.date, { year: 'numeric' })}</time><div><h3>{item.title}</h3><p>{item.description}</p></div></article>)}</div>
         </section>}
 
-        {board?.length > 0 && <section className="society-section society-team-preview">
-          <SectionTitle eyebrow="The people" title="Meet the board." href="/team" linkLabel="Meet the board" />
-          <div className="board-preview-grid">{board.slice(0, 4).map((member) => <BoardCard member={member} key={member._id} />)}</div>
-        </section>}
+        <LeadershipSection board={board} ocMembers={ocMembers} websiteCreator={websiteCreator} />
 
         {gallery?.length > 0 && <section className="society-gallery-preview">
           <SectionTitle eyebrow="Gallery" title="Parivartan Society events." href="/gallery" linkLabel="View gallery" />
@@ -212,16 +211,46 @@ function ActivityDetail() {
 function SocietyTeam() {
   const { data, error, loading } = useResource('/society')
   const society = data || emptySociety
-  return <SiteFrame profile={society.profile}><ContentState loading={loading} error={error}><main className="society-interior">
-    <p className="society-eyebrow">Board members</p><h1>People behind the work.</h1><p className="society-lead">Meet the team building Parivartan Society together.</p>
-    {society.board.length ? <div className="board-preview-grid board-full-grid">{society.board.map((member) => <BoardCard member={member} key={member._id} />)}</div> : <p className="society-empty">Board member profiles will appear here.</p>}
+  return <SiteFrame profile={society.profile}><ContentState loading={loading} error={error}><main className="society-team-page">
+    <LeadershipSection board={society.board} ocMembers={society.ocMembers} websiteCreator={society.websiteCreator} />
   </main></ContentState></SiteFrame>
 }
 
-function BoardCard({ member }) {
-  return <article className="board-card">
-    {member.photo ? <img src={member.photo} alt={member.name} loading="lazy" /> : <div className="board-photo-placeholder">{member.name.split(/\s+/).map((word) => word[0]).join('').slice(0, 2)}</div>}
-    <p className="society-eyebrow">{member.position}</p><h3>{member.name}</h3>{member.responsibility && <p className="board-responsibility">{member.responsibility}</p>}{member.biography && <p>{member.biography}</p>}
+function LeadershipSection({ board = [], ocMembers = [], websiteCreator }) {
+  const hasTeamMembers = board.length > 0 || ocMembers.length > 0
+  if (!hasTeamMembers && !websiteCreator) return null
+  return <>
+    {hasTeamMembers && <section className="leadership-section">
+      <div className="leadership-section-heading"><p className="society-eyebrow">Leadership & team</p><h2>Meet our people.</h2></div>
+      {board.length > 0 && <div className="leadership-group">
+        <h3>Board Members</h3>
+        <div className="leadership-card-grid">{board.map((member, index) => <TeamMemberCard member={member} group="Board" key={member._id} index={index} />)}</div>
+      </div>}
+      {ocMembers.length > 0 && <div className="leadership-group">
+        <h3>Organising Committee</h3>
+        <div className="leadership-card-grid">{ocMembers.map((member, index) => <TeamMemberCard member={member} group="Organising Committee" key={member._id} index={index} />)}</div>
+      </div>}
+    </section>}
+    {websiteCreator && <section className="website-creator-recognition">
+      <div className="website-creator-photo"><img src={websiteCreator.photo} alt={websiteCreator.name} loading="lazy" /></div>
+      <div className="website-creator-copy"><p className="society-eyebrow">Special recognition</p><h2>Website Creator</h2><h3>{websiteCreator.name}</h3><p>{websiteCreator.designation}</p></div>
+    </section>}
+  </>
+}
+
+function TeamMemberCard({ member, group, index }) {
+  const designation = member.designation || member.position
+  const initials = member.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2)
+  return <article className="leadership-card" style={{ '--member-index': index }}>
+    <div className="leadership-card-photo">
+      {member.photo ? <img src={member.photo} alt={member.name} loading="lazy" /> : <span aria-hidden="true">{initials}</span>}
+      <span className="leadership-card-group">{group}</span>
+    </div>
+    <div className="leadership-card-copy">
+      <h4>{member.name}</h4>
+      {designation && <p className="leadership-designation">{designation}</p>}
+      {member.phone && <a className="leadership-phone" href={`tel:${member.phone}`}><Phone size={14} />{member.phone}</a>}
+    </div>
   </article>
 }
 

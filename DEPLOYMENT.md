@@ -77,6 +77,8 @@ OC access is bound to the conference on the OC account and is checked by the API
 
 The society website is served from `/`; public sections include `/about`, `/history`, `/activities`, `/team`, `/gallery`, and `/events`. Sign in as an administrator and open **Society content** to edit the organization profile, contact and social links, board members, history milestones, activities, gallery, featured initiatives, and general events. Only published records are shown publicly.
 
+Use the **Board** and **Organising committee** tabs to add, edit, order, publish, and remove team profiles. Each new profile requires a photo upload and can include a public phone number. The separate **Website creator** tab manages one featured creator profile. Images use Cloudinary, and these sections remain hidden when their corresponding member lists are empty.
+
 Create non-MUN programs in the Events section, including date/time, venue, registration dates, fee, and optional registration URL. The public event listing combines these with conference editions. A general event has a detail URL at `/events/<slug>`; MUN editions retain `/mun` and `/mun/<conference-slug>` and their existing conference-scoped registration and payment flows.
 
 Society photos, event covers, gallery images, and featured initiative images use the configured Cloudinary account. Society event links accept relative paths or HTTP(S) URLs; featured initiative external destinations must use HTTP(S). For a featured MUN initiative, choose an existing non-draft conference; for an event initiative, choose a published event.

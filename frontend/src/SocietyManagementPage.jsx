@@ -4,6 +4,8 @@ import { api } from './api'
 
 const resourceTabs = [
   ['board', 'Board'],
+  ['oc', 'Organising committee'],
+  ['websiteCreator', 'Website creator'],
   ['history', 'History'],
   ['activities', 'Activities'],
   ['gallery', 'Gallery'],
@@ -13,9 +15,17 @@ const resourceTabs = [
 
 const resourceFields = {
   board: [
-    ['name', 'Full name', 'text', true], ['position', 'Position', 'text', true],
+    ['name', 'Full name', 'text', true], ['position', 'Official designation / post', 'text', true],
+    ['phone', 'Phone number', 'tel', true],
     ['responsibility', 'Responsibilities', 'textarea'], ['biography', 'Short biography', 'textarea'],
     ['order', 'Display order', 'number'], ['published', 'Published', 'checkbox'],
+  ],
+  oc: [
+    ['name', 'Full name', 'text', true], ['designation', 'Official designation / post', 'text', true],
+    ['phone', 'Phone number', 'tel', true], ['order', 'Display order', 'number'], ['published', 'Published', 'checkbox'],
+  ],
+  websiteCreator: [
+    ['name', 'Full name', 'text', true], ['designation', 'Designation', 'text', true],
   ],
   history: [
     ['title', 'Milestone title', 'text', true], ['date', 'Date', 'date'],
@@ -116,6 +126,10 @@ function recordToForm(resource, record = {}) {
     form.contactEmail = record.contact?.email || ''
     form.contactPhone = record.contact?.phone || ''
   }
+  if (['board', 'oc', 'websiteCreator'].includes(resource)) {
+    form.photo = record.photo || ''
+    form.photoPublicId = record.photoPublicId || ''
+  }
   return form
 }
 
@@ -162,7 +176,7 @@ function recordPayload(resource, form) {
     result.order = Number(form.order || 0)
   }
   if (resource === 'history' || resource === 'activities' || resource === 'gallery') result.date = form.date || null
-  if (resource === 'board' || resource === 'history' || resource === 'activities' || resource === 'gallery' || resource === 'initiatives') {
+  if (resource === 'board' || resource === 'oc' || resource === 'history' || resource === 'activities' || resource === 'gallery' || resource === 'initiatives') {
     result.order = Number(form.order || 0)
   }
   if (resource === 'activities' && !form.slug) {
@@ -178,16 +192,13 @@ function EditorField({ label, type, required, choices, value, onChange }) {
   return <label>{label}<input required={required} type={type} value={value ?? ''} onChange={(event) => onChange(event.target.value)} /></label>
 }
 
-function AssetPicker({ label, current, onChange, onRemove, multiple = false }) {
+function AssetPicker({ label, current, onChange, onRemove, multiple = false, required = false }) {
   const [selected, setSelected] = useState(null)
   const [preview, setPreview] = useState('')
   useEffect(() => {
-    if (!selected || multiple) { setPreview(''); return }
-    const url = URL.createObjectURL(selected)
-    setPreview(url)
-    return () => URL.revokeObjectURL(url)
-  }, [selected, multiple])
-  return <div className="society-asset-picker"><label>{label}{(preview || current) && !multiple && <img className="society-admin-preview" src={preview || current} alt="Selected image preview" />}<input type="file" accept="image/jpeg,image/png,image/webp" multiple={multiple} onChange={(event) => { const files = [...event.target.files]; const file = multiple ? files : files[0] || null; setSelected(multiple ? null : file); onChange(file); event.target.value = '' }} />{selected && <small className="society-upload-selected">Selected: {selected.name}</small>}</label>{current && onRemove && <button className="button button-quiet society-remove-image" type="button" onClick={() => { setSelected(null); onRemove() }}>Remove photo</button>}</div>
+    return () => { if (preview) URL.revokeObjectURL(preview) }
+  }, [preview])
+  return <div className="society-asset-picker"><label>{label}{(preview || current) && !multiple && <img className="society-admin-preview" src={preview || current} alt="Selected image preview" />}<input type="file" accept="image/jpeg,image/png,image/webp" multiple={multiple} required={required} onChange={(event) => { const files = [...event.target.files]; const file = multiple ? files : files[0] || null; setSelected(multiple ? null : file); setPreview(file && !multiple ? URL.createObjectURL(file) : ''); onChange(file); event.target.value = '' }} />{selected && <small className="society-upload-selected">Selected: {selected.name}</small>}</label>{current && onRemove && <button className="button button-quiet society-remove-image" type="button" onClick={() => { setSelected(null); setPreview(''); onRemove() }}>Remove photo</button>}</div>
 }
 
 function SocietyManagementPage({ notify }) {
@@ -273,11 +284,14 @@ function SocietyManagementPage({ notify }) {
         const saved = await api('/society/admin/profile', { method: 'PUT', body: JSON.stringify(payload) })
         setContent((current) => ({ ...current, profile: saved }))
       } else {
+        if (['board', 'oc', 'websiteCreator'].includes(tab) && !record && !asset) {
+          throw new Error('Upload a profile photo for this member')
+        }
         payload = recordPayload(tab, form)
         if (asset) {
-          const folder = tab === 'board' || tab === 'history' ? tab : tab === 'initiatives' ? 'initiatives' : tab === 'gallery' ? 'gallery' : tab === 'events' ? 'events' : 'activities'
+          const folder = ['board', 'history', 'oc', 'websiteCreator'].includes(tab) ? tab : tab === 'initiatives' ? 'initiatives' : tab === 'gallery' ? 'gallery' : tab === 'events' ? 'events' : 'activities'
           const image = await uploadOne(asset, folder)
-          if (tab === 'board' || tab === 'history') {
+          if (['board', 'history', 'oc', 'websiteCreator'].includes(tab)) {
             payload.photo = image.url
             payload.photoPublicId = image.publicId
           } else if (tab === 'gallery') {
@@ -351,17 +365,18 @@ function SocietyManagementPage({ notify }) {
     update(`${key}PublicId`, '')
     setAsset((current) => { const next = { ...current }; delete next[key]; return next })
   }
-  const recordList = tab === 'profile' ? [] : content?.[tab] || []
-  const imageField = tab === 'board' || tab === 'history' ? 'photo' : tab === 'gallery' ? 'image' : tab === 'initiatives' ? 'image' : 'coverImage'
+  const recordList = tab === 'profile' ? [] : tab === 'websiteCreator' ? (content?.websiteCreator ? [content.websiteCreator] : []) : content?.[tab] || []
+  const imageField = ['board', 'history', 'oc', 'websiteCreator'].includes(tab) ? 'photo' : tab === 'gallery' ? 'image' : tab === 'initiatives' ? 'image' : 'coverImage'
+  const canAddRecord = tab !== 'websiteCreator' || !content?.websiteCreator
 
   return <div className="page-content society-admin-page">
     <div className="section-heading"><div><p className="eyebrow">Organization content</p><h1>Society management</h1><p className="heading-description">Manage what visitors see across Parivartan Society pages.</p></div></div>
     <div className="society-admin-tabs">{[['profile', 'Society information'], ...resourceTabs].map(([key, label]) => <button className={tab === key ? 'active' : ''} key={key} onClick={() => changeTab(key)}>{label}</button>)}</div>
     {error && <p className="message error">{error}</p>}
     {tab !== 'profile' && <section className="surface society-admin-list">
-      <div className="surface-heading"><div><p className="eyebrow">Published and draft content</p><h2>{resourceTabs.find(([key]) => key === tab)?.[1]}</h2></div><button className="button button-primary" onClick={() => edit(null)}><Plus size={15} />Add item</button></div>
+      <div className="surface-heading"><div><p className="eyebrow">Published and draft content</p><h2>{resourceTabs.find(([key]) => key === tab)?.[1]}</h2></div>{canAddRecord && <button className="button button-primary" onClick={() => edit(null)}><Plus size={15} />Add item</button>}</div>
       {recordList.length ? recordList.map((item) => <article className="society-admin-row" key={item._id}>
-        <div>{item[imageField] && <img src={item[imageField]} alt="" />}<span><strong>{item.name || item.title || item.caption || item.image || 'Untitled item'}</strong><small>{item.position || item.category || item.status || (item.published ? 'Published' : 'Hidden')}</small></span></div>
+        <div>{item[imageField] && <img src={item[imageField]} alt="" />}<span><strong>{item.name || item.title || item.caption || item.image || 'Untitled item'}</strong><small>{item.position || item.designation || item.category || item.status || (item.published ? 'Published' : 'Hidden')}</small></span></div>
         <span className="society-admin-actions"><button className="row-action" title="Edit" onClick={() => edit(item)}><Pencil size={15} /></button><button className="row-action danger" title="Delete" onClick={() => remove(item)}><Trash2 size={15} /></button></span>
       </article>) : <p className="society-empty">No content has been added here yet.</p>}
     </section>}
@@ -394,7 +409,7 @@ function SocietyManagementPage({ notify }) {
           }
           return <EditorField key={field} field={field} label={label} type={type} required={required} choices={choices} value={form[field]} onChange={(value) => update(field, value)} />
         })}
-        <AssetPicker label={tab === 'board' || tab === 'history' ? 'Photograph' : tab === 'gallery' ? 'Gallery image' : tab === 'initiatives' ? 'Initiative image' : 'Cover image'} current={form[imageField]} multiple={tab === 'gallery'} onChange={(file) => tab === 'gallery' && Array.isArray(file) ? setGalleryAssets(file) : setAsset(file)} />
+        <AssetPicker label={['board', 'oc', 'websiteCreator'].includes(tab) ? 'Profile photo' : tab === 'history' ? 'Photograph' : tab === 'gallery' ? 'Gallery image' : tab === 'initiatives' ? 'Initiative image' : 'Cover image'} current={form[imageField]} multiple={tab === 'gallery'} required={['board', 'oc', 'websiteCreator'].includes(tab) && !form[imageField]} onChange={(file) => tab === 'gallery' && Array.isArray(file) ? setGalleryAssets(file) : setAsset(file)} />
         {tab === 'events' && <AssetPicker label="Add gallery images" multiple onChange={setGalleryAssets} />}
         <button className="button button-primary full-field" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving...' : record ? 'Save changes' : 'Add content'}</button>
       </form>}

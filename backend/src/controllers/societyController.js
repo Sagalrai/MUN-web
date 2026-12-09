@@ -6,12 +6,16 @@ import FeaturedInitiative from '../models/FeaturedInitiative.js';
 import GalleryItem from '../models/GalleryItem.js';
 import HistoryMilestone from '../models/HistoryMilestone.js';
 import SocietyProfile from '../models/SocietyProfile.js';
+import SocietyOCMember from '../models/SocietyOCMember.js';
+import SocietyWebsiteCreator from '../models/SocietyWebsiteCreator.js';
 import { uploadImageBuffer } from '../services/cloudinary.js';
 
 const publicProfileFields = 'name shortName tagline introduction mission vision objectives values logo heroImage homePhoto1 homePhoto2 homePhoto3 contact socialLinks';
 const publicConferenceFields = 'name shortName slug year edition tagline description logo coverImage startDate endDate venue registrationFee registrationDeadline eligibility registrationOpen status committees contact socialLinks';
 const adminModels = {
   board: BoardMember,
+  oc: SocietyOCMember,
+  websiteCreator: SocietyWebsiteCreator,
   history: HistoryMilestone,
   activities: Activity,
   gallery: GalleryItem,
@@ -24,7 +28,9 @@ const editableProfileFields = [
   'homePhoto1', 'homePhoto1PublicId', 'homePhoto2', 'homePhoto2PublicId', 'homePhoto3', 'homePhoto3PublicId', 'contact', 'socialLinks',
 ];
 const editableFields = {
-  board: ['name', 'position', 'responsibility', 'biography', 'photo', 'photoPublicId', 'order', 'published'],
+  board: ['name', 'position', 'phone', 'responsibility', 'biography', 'photo', 'photoPublicId', 'order', 'published'],
+  oc: ['name', 'designation', 'phone', 'photo', 'photoPublicId', 'order', 'published'],
+  websiteCreator: ['name', 'designation', 'photo', 'photoPublicId'],
   history: ['title', 'date', 'description', 'photo', 'photoPublicId', 'order', 'published'],
   activities: ['title', 'slug', 'category', 'excerpt', 'description', 'date', 'coverImage', 'coverImagePublicId', 'order', 'status'],
   gallery: ['image', 'imagePublicId', 'caption', 'category', 'eventName', 'date', 'order', 'published'],
@@ -38,6 +44,8 @@ const editableFields = {
 const imageFolders = {
   society: 'parivartan/society',
   board: 'parivartan/board',
+  oc: 'parivartan/oc',
+  websiteCreator: 'parivartan/website-creator',
   history: 'parivartan/history',
   activities: 'parivartan/activities',
   gallery: 'parivartan/gallery',
@@ -92,9 +100,15 @@ const validateInitiative = async (data) => {
 };
 
 export const getPublicSociety = async (req, res) => {
-  const [profile, board, history, activities, gallery, initiatives, activeConference, pastConferences] = await Promise.all([
+  const [profile, board, ocMembers, websiteCreator, history, activities, gallery, initiatives, activeConference, pastConferences] = await Promise.all([
     SocietyProfile.findOne({ key: 'parivartan' }).select(publicProfileFields).lean(),
-    BoardMember.find({ published: true }).sort({ order: 1, name: 1 }).select('name position responsibility biography photo order').lean(),
+    BoardMember.find({
+      published: true,
+      phone: { $exists: true, $nin: ['', null] },
+      photo: { $exists: true, $nin: ['', null] },
+    }).sort({ order: 1, name: 1 }).select('name position phone responsibility biography photo order').lean(),
+    SocietyOCMember.find({ published: true }).sort({ order: 1, name: 1 }).select('name designation phone photo order').lean(),
+    SocietyWebsiteCreator.findOne({ key: 'website-creator' }).select('name designation photo').lean(),
     HistoryMilestone.find({ published: true }).sort({ date: 1, order: 1 }).select('title date description photo order').lean(),
     Activity.find({ status: 'published' }).sort({ order: 1, date: -1 }).limit(6).select('title slug category excerpt date coverImage order').lean(),
     GalleryItem.find({ published: true }).sort({ order: 1, date: -1 }).limit(12).select('image caption category eventName date order').lean(),
@@ -139,6 +153,8 @@ export const getPublicSociety = async (req, res) => {
       socialLinks: {},
     },
     board,
+    ocMembers,
+    websiteCreator,
     history,
     activities,
     gallery,
@@ -211,16 +227,18 @@ export const getPublicEvent = async (req, res) => {
 };
 
 export const getAdminSocietyContent = async (req, res) => {
-  const [profile, board, history, activities, gallery, events, initiatives] = await Promise.all([
+  const [profile, board, ocMembers, websiteCreator, history, activities, gallery, events, initiatives] = await Promise.all([
     SocietyProfile.findOne({ key: 'parivartan' }).lean(),
     BoardMember.find().sort({ order: 1, createdAt: 1 }).lean(),
+    SocietyOCMember.find().sort({ order: 1, createdAt: 1 }).lean(),
+    SocietyWebsiteCreator.findOne({ key: 'website-creator' }).lean(),
     HistoryMilestone.find().sort({ order: 1, date: 1 }).lean(),
     Activity.find().sort({ order: 1, date: -1 }).lean(),
     GalleryItem.find().sort({ order: 1, date: -1 }).lean(),
     Event.find().sort({ order: 1, startsAt: 1 }).lean(),
     FeaturedInitiative.find().sort({ order: 1, createdAt: 1 }).lean(),
   ]);
-  res.json({ profile, board, history, activities, gallery, events, initiatives });
+  res.json({ profile, board, ocMembers, websiteCreator, history, activities, gallery, events, initiatives });
 };
 
 export const updateSocietyProfile = async (req, res) => {
@@ -250,6 +268,17 @@ export const createAdminResource = async (req, res) => {
   const Model = adminModels[req.params.resource];
   if (!Model) return res.status(404).json({ message: 'Content type not found' });
   const data = pick(req.body, editableFields[req.params.resource]);
+  if (['board', 'oc', 'websiteCreator'].includes(req.params.resource) && !data.photo) {
+    return res.status(400).json({ message: 'Upload a profile photo for this member' });
+  }
+  if (['board', 'oc'].includes(req.params.resource) && !data.phone) {
+    return res.status(400).json({ message: 'Enter a phone number for this member' });
+  }
+  if (req.params.resource === 'websiteCreator') {
+    const existing = await SocietyWebsiteCreator.findOne({ key: 'website-creator' }).select('_id');
+    if (existing) return res.status(409).json({ message: 'A website creator profile already exists' });
+    data.key = 'website-creator';
+  }
   if (req.params.resource === 'initiatives') {
     const message = await validateInitiative(data);
     if (message) return res.status(400).json({ message });
@@ -268,6 +297,12 @@ export const updateAdminResource = async (req, res) => {
   const Model = adminModels[req.params.resource];
   if (!Model) return res.status(404).json({ message: 'Content type not found' });
   const data = pick(req.body, editableFields[req.params.resource]);
+  if (['board', 'oc'].includes(req.params.resource) && !data.phone) {
+    return res.status(400).json({ message: 'Enter a phone number for this member' });
+  }
+  if (['board', 'oc', 'websiteCreator'].includes(req.params.resource) && !data.photo) {
+    return res.status(400).json({ message: 'Upload a profile photo for this member' });
+  }
   if (req.params.resource === 'initiatives') {
     const message = await validateInitiative(data);
     if (message) return res.status(400).json({ message });

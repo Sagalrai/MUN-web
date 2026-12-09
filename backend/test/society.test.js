@@ -8,6 +8,8 @@ import FeaturedInitiative from '../src/models/FeaturedInitiative.js';
 import GalleryItem from '../src/models/GalleryItem.js';
 import HistoryMilestone from '../src/models/HistoryMilestone.js';
 import SocietyProfile from '../src/models/SocietyProfile.js';
+import SocietyOCMember from '../src/models/SocietyOCMember.js';
+import SocietyWebsiteCreator from '../src/models/SocietyWebsiteCreator.js';
 import {
   createAdminResource,
   getPublicActivities,
@@ -38,6 +40,8 @@ test('public society response filters unpublished items and returns safe profile
   const originals = {
     profile: SocietyProfile.findOne,
     board: BoardMember.find,
+    ocMembers: SocietyOCMember.find,
+    websiteCreator: SocietyWebsiteCreator.findOne,
     history: HistoryMilestone.find,
     activities: Activity.find,
     gallery: GalleryItem.find,
@@ -47,8 +51,11 @@ test('public society response filters unpublished items and returns safe profile
   };
   const filters = {};
   const selectedFields = [];
+  let boardFields = '';
   SocietyProfile.findOne = () => query({ name: 'Parivartan Society' }, (fields) => selectedFields.push(fields));
-  BoardMember.find = (filter) => { filters.board = filter; return query([]); };
+  BoardMember.find = (filter) => { filters.board = filter; return { ...query([]), select(fields) { boardFields = fields; return query([]); } }; };
+  SocietyOCMember.find = (filter) => { filters.ocMembers = filter; return query([]); };
+  SocietyWebsiteCreator.findOne = (filter) => { filters.websiteCreator = filter; return query(null); };
   HistoryMilestone.find = (filter) => { filters.history = filter; return query([]); };
   Activity.find = (filter) => { filters.activities = filter; return query([]); };
   GalleryItem.find = (filter) => { filters.gallery = filter; return query([]); };
@@ -58,7 +65,13 @@ test('public society response filters unpublished items and returns safe profile
   const res = response();
   try {
     await getPublicSociety({}, res);
-    assert.deepEqual(filters.board, { published: true });
+    assert.deepEqual(filters.board, {
+      published: true,
+      phone: { $exists: true, $nin: ['', null] },
+      photo: { $exists: true, $nin: ['', null] },
+    });
+    assert.deepEqual(filters.ocMembers, { published: true });
+    assert.deepEqual(filters.websiteCreator, { key: 'website-creator' });
     assert.deepEqual(filters.history, { published: true });
     assert.deepEqual(filters.activities, { status: 'published' });
     assert.deepEqual(filters.gallery, { published: true });
@@ -67,16 +80,65 @@ test('public society response filters unpublished items and returns safe profile
     assert.deepEqual(filters.pastConferences, { status: { $in: ['completed', 'archived'] } });
     assert.equal(selectedFields[0].includes('password'), false);
     assert.deepEqual(res.body.profile, { name: 'Parivartan Society' });
+    assert.deepEqual(res.body.ocMembers, []);
+    assert.equal(res.body.websiteCreator, null);
+    assert.match(boardFields, /\bphone\b/);
     assert.deepEqual(res.body.initiatives, []);
   } finally {
     SocietyProfile.findOne = originals.profile;
     BoardMember.find = originals.board;
+    SocietyOCMember.find = originals.ocMembers;
+    SocietyWebsiteCreator.findOne = originals.websiteCreator;
     HistoryMilestone.find = originals.history;
     Activity.find = originals.activities;
     GalleryItem.find = originals.gallery;
     FeaturedInitiative.find = originals.initiatives;
     Conference.findOne = originals.activeConference;
     Conference.find = originals.pastConferences;
+  }
+});
+
+test('OC member creation accepts public contact fields and ignores unrelated fields', async () => {
+  const originalCreate = SocietyOCMember.create;
+  let saved;
+  SocietyOCMember.create = async (data) => { saved = data; return data; };
+  const res = response();
+  try {
+    await createAdminResource({
+      params: { resource: 'oc' },
+      body: { name: 'Test OC', designation: 'Logistics Lead', phone: '+977 9800000000', photo: 'https://images.example/oc.jpg', order: 2, published: true, isAdmin: true },
+    }, res);
+    assert.equal(res.statusCode, 201);
+    assert.deepEqual(saved, {
+      name: 'Test OC',
+      designation: 'Logistics Lead',
+      phone: '+977 9800000000',
+      photo: 'https://images.example/oc.jpg',
+      order: 2,
+      published: true,
+    });
+  } finally {
+    SocietyOCMember.create = originalCreate;
+  }
+});
+
+test('only one website creator profile can be created', async () => {
+  const originalFindOne = SocietyWebsiteCreator.findOne;
+  const originalCreate = SocietyWebsiteCreator.create;
+  let saved = false;
+  SocietyWebsiteCreator.findOne = () => ({ select: async () => ({ _id: 'creator-1' }) });
+  SocietyWebsiteCreator.create = async () => { saved = true; return {}; };
+  const res = response();
+  try {
+    await createAdminResource({
+      params: { resource: 'websiteCreator' },
+      body: { name: 'Site Creator', designation: 'Developer', photo: 'https://images.example/creator.jpg' },
+    }, res);
+    assert.equal(res.statusCode, 409);
+    assert.equal(saved, false);
+  } finally {
+    SocietyWebsiteCreator.findOne = originalFindOne;
+    SocietyWebsiteCreator.create = originalCreate;
   }
 });
 
@@ -88,10 +150,10 @@ test('admin resource creation drops fields outside the content allowlist', async
   try {
     await createAdminResource({
       params: { resource: 'board' },
-      body: { name: 'Test Member', position: 'President', isAdmin: true, passwordHash: 'nope', _id: 'forged' },
+      body: { name: 'Test Member', position: 'President', phone: '+977 9800000000', photo: 'https://images.example/board.jpg', isAdmin: true, passwordHash: 'nope', _id: 'forged' },
     }, res);
     assert.equal(res.statusCode, 201);
-    assert.deepEqual(saved, { name: 'Test Member', position: 'President' });
+    assert.deepEqual(saved, { name: 'Test Member', position: 'President', phone: '+977 9800000000', photo: 'https://images.example/board.jpg' });
     assert.equal(res.body.isAdmin, undefined);
   } finally {
     BoardMember.create = originalCreate;

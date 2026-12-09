@@ -53,6 +53,8 @@ Image uploads require Cloudinary credentials. If no logo is uploaded, the existi
 
 The public root (`/`) is the Parivartan Society website. Its About, History, Activities, Team, Gallery, and Events pages read published content from the society API. Administrators can edit the society profile and manage this content from **Society content** in the dashboard. Draft or unpublished records remain hidden from public endpoints.
 
+Use the **Board**, **Organising committee**, and **Website creator** tabs to manage leadership profiles. Board and OC records include name, designation, phone, Cloudinary photo, display order, and publication status. The website creator is managed as a single, separate profile and appears in its own recognition section. Public team sections are omitted when there are no published records.
+
 Use the Events editor for general society programs such as workshops and youth summits. Add start/end times, venue, fee, registration window, contact details, and an optional registration URL. The public listing is at `/events`; each event has a detail page at `/events/<slug>`. Registration buttons only appear during the configured registration window.
 
 MUN editions remain Conference records and are not duplicated as general events. The society homepage can feature a conference or a general event, and the public MUN pages are available at `/mun` for the active edition and `/mun/<slug>` for a specific edition. The MUN page continues to use that edition's branding, registration state, committees, dates, venue, announcements, and contact details.
