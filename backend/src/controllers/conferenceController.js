@@ -154,3 +154,13 @@ export const getPublicConference = async (req, res) => {
   data.announcements = (data.announcements || []).filter((announcement) => announcement.published);
   res.json(data);
 };
+
+export const getPublicConferenceBySlug = async (req, res) => {
+  const conference = await Conference.findOne({ slug: req.params.slug, status: { $ne: 'draft' } }).select(publicFields);
+  if (!conference) return res.status(404).json({ message: 'Conference not found' });
+  const record = conference.toObject();
+  const fields = publicFields.split(' ');
+  const data = Object.fromEntries(['_id', ...fields].map((field) => [field, record[field]]));
+  data.announcements = (data.announcements || []).filter((announcement) => announcement.published);
+  res.json(data);
+};

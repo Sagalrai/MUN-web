@@ -1,0 +1,243 @@
+import Activity from '../models/Activity.js';
+import BoardMember from '../models/BoardMember.js';
+import Conference from '../models/Conference.js';
+import Event from '../models/Event.js';
+import FeaturedInitiative from '../models/FeaturedInitiative.js';
+import GalleryItem from '../models/GalleryItem.js';
+import HistoryMilestone from '../models/HistoryMilestone.js';
+import SocietyProfile from '../models/SocietyProfile.js';
+import { uploadImageBuffer } from '../services/cloudinary.js';
+
+const publicProfileFields = 'name shortName tagline introduction mission vision objectives values logo heroImage contact socialLinks';
+const publicConferenceFields = 'name shortName slug year edition tagline description logo coverImage startDate endDate venue registrationFee registrationDeadline eligibility registrationOpen status committees contact socialLinks';
+const adminModels = {
+  board: BoardMember,
+  history: HistoryMilestone,
+  activities: Activity,
+  gallery: GalleryItem,
+  events: Event,
+  initiatives: FeaturedInitiative,
+};
+const editableProfileFields = [
+  'name', 'shortName', 'tagline', 'introduction', 'mission', 'vision', 'objectives', 'values',
+  'logo', 'logoPublicId', 'heroImage', 'heroImagePublicId', 'contact', 'socialLinks',
+];
+const editableFields = {
+  board: ['name', 'position', 'responsibility', 'biography', 'photo', 'photoPublicId', 'order', 'published'],
+  history: ['title', 'date', 'description', 'photo', 'photoPublicId', 'order', 'published'],
+  activities: ['title', 'slug', 'category', 'excerpt', 'description', 'date', 'coverImage', 'coverImagePublicId', 'order', 'status'],
+  gallery: ['image', 'imagePublicId', 'caption', 'category', 'eventName', 'date', 'order', 'published'],
+  events: [
+    'name', 'slug', 'category', 'edition', 'year', 'description', 'startsAt', 'endsAt',
+    'registrationOpensAt', 'registrationClosesAt', 'venue', 'location', 'registrationFee',
+    'coverImage', 'coverImagePublicId', 'gallery', 'status', 'featured', 'registrationUrl', 'contact', 'order',
+  ],
+  initiatives: ['eyebrow', 'title', 'description', 'image', 'imagePublicId', 'targetType', 'targetSlug', 'targetUrl', 'published', 'order'],
+};
+const imageFolders = {
+  society: 'parivartan/society',
+  board: 'parivartan/board',
+  history: 'parivartan/history',
+  activities: 'parivartan/activities',
+  gallery: 'parivartan/gallery',
+  events: 'parivartan/events',
+  initiatives: 'parivartan/initiatives',
+};
+
+const pick = (source, fields) => Object.fromEntries(
+  fields.filter((field) => Object.hasOwn(source || {}, field)).map((field) => [field, source[field]]),
+);
+
+const reportError = (res, error) => {
+  if (error?.name === 'ValidationError' || error?.name === 'CastError') {
+    return res.status(400).json({ message: error.message });
+  }
+  if (error?.code === 11000) return res.status(409).json({ message: 'A record with that value already exists' });
+  return res.status(500).json({ message: 'Unable to save society content' });
+};
+
+const safeHttpUrl = (value) => {
+  if (!value) return true;
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+};
+
+const validateInitiative = async (data) => {
+  if (data.targetType === 'conference') {
+    const conference = await Conference.findOne({ slug: data.targetSlug, status: { $ne: 'draft' } }).select('_id');
+    return conference ? null : 'Choose a published conference edition';
+  }
+  if (data.targetType === 'event') {
+    const event = await Event.findOne({ slug: data.targetSlug, status: 'published' }).select('_id');
+    return event ? null : 'Choose a published event';
+  }
+  if (data.targetType === 'url' && !safeHttpUrl(data.targetUrl)) return 'Initiative links must use http or https';
+  return null;
+};
+
+export const getPublicSociety = async (req, res) => {
+  const [profile, board, history, activities, gallery, initiatives, activeConference] = await Promise.all([
+    SocietyProfile.findOne({ key: 'parivartan' }).select(publicProfileFields).lean(),
+    BoardMember.find({ published: true }).sort({ order: 1, name: 1 }).select('name position responsibility biography photo order').lean(),
+    HistoryMilestone.find({ published: true }).sort({ date: 1, order: 1 }).select('title date description photo order').lean(),
+    Activity.find({ status: 'published' }).sort({ order: 1, date: -1 }).limit(6).select('title slug category excerpt date coverImage order').lean(),
+    GalleryItem.find({ published: true }).sort({ order: 1, date: -1 }).limit(12).select('image caption category eventName date order').lean(),
+    FeaturedInitiative.find({ published: true }).sort({ order: 1, createdAt: 1 }).select('eyebrow title description image targetType targetSlug targetUrl order').lean(),
+    Conference.findOne({ status: 'active' }).sort({ year: -1, edition: -1 }).select(publicConferenceFields).lean(),
+  ]);
+  const resolvedInitiatives = await Promise.all(initiatives.map(async (initiative) => {
+    if (initiative.targetType === 'conference') {
+      return { ...initiative, href: `/mun/${encodeURIComponent(initiative.targetSlug)}` };
+    }
+    if (initiative.targetType === 'event') {
+      return { ...initiative, href: `/events/${encodeURIComponent(initiative.targetSlug)}` };
+    }
+    return { ...initiative, href: initiative.targetUrl };
+  }));
+  if (!resolvedInitiatives.length && activeConference) {
+    resolvedInitiatives.push({
+      eyebrow: 'Parivartan presents',
+      title: activeConference.name,
+      description: activeConference.description,
+      image: activeConference.coverImage,
+      targetType: 'conference',
+      targetSlug: activeConference.slug,
+      href: `/mun/${encodeURIComponent(activeConference.slug)}`,
+      order: 0,
+    });
+  }
+  res.json({
+    profile: profile || {
+      name: 'Parivartan Society',
+      shortName: 'Parivartan',
+      tagline: '',
+      introduction: '',
+      mission: '',
+      vision: '',
+      objectives: [],
+      values: [],
+      logo: '',
+      heroImage: '',
+      contact: {},
+      socialLinks: {},
+    },
+    board,
+    history,
+    activities,
+    gallery,
+    initiatives: resolvedInitiatives,
+  });
+};
+
+export const getPublicActivity = async (req, res) => {
+  const activity = await Activity.findOne({ slug: req.params.slug, status: 'published' })
+    .select('title slug category excerpt description date coverImage createdAt');
+  if (!activity) return res.status(404).json({ message: 'Activity not found' });
+  res.json(activity);
+};
+
+export const getPublicEvents = async (req, res) => {
+  const events = await Event.find({ status: { $in: ['published', 'completed'] } })
+    .sort({ featured: -1, order: 1, startsAt: 1 })
+    .select('name slug category edition year description startsAt endsAt venue location registrationOpensAt registrationClosesAt registrationFee coverImage status featured registrationUrl contact');
+  res.json(events);
+};
+
+export const getPublicEvent = async (req, res) => {
+  const event = await Event.findOne({ slug: req.params.slug, status: { $in: ['published', 'completed'] } })
+    .select('name slug category edition year description startsAt endsAt venue location registrationOpensAt registrationClosesAt registrationFee coverImage gallery status featured registrationUrl contact');
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+  res.json(event);
+};
+
+export const getAdminSocietyContent = async (req, res) => {
+  const [profile, board, history, activities, gallery, events, initiatives] = await Promise.all([
+    SocietyProfile.findOne({ key: 'parivartan' }).lean(),
+    BoardMember.find().sort({ order: 1, createdAt: 1 }).lean(),
+    HistoryMilestone.find().sort({ order: 1, date: 1 }).lean(),
+    Activity.find().sort({ order: 1, date: -1 }).lean(),
+    GalleryItem.find().sort({ order: 1, date: -1 }).lean(),
+    Event.find().sort({ order: 1, startsAt: 1 }).lean(),
+    FeaturedInitiative.find().sort({ order: 1, createdAt: 1 }).lean(),
+  ]);
+  res.json({ profile, board, history, activities, gallery, events, initiatives });
+};
+
+export const updateSocietyProfile = async (req, res) => {
+  try {
+    const profile = await SocietyProfile.findOneAndUpdate(
+      { key: 'parivartan' },
+      { $set: pick(req.body, editableProfileFields), $setOnInsert: { key: 'parivartan' } },
+      { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+    );
+    res.json(profile);
+  } catch (error) {
+    reportError(res, error);
+  }
+};
+
+export const listAdminResource = async (req, res) => {
+  const Model = adminModels[req.params.resource];
+  if (!Model) return res.status(404).json({ message: 'Content type not found' });
+  const records = await Model.find().sort({ order: 1, createdAt: 1 }).lean();
+  res.json(records);
+};
+
+export const createAdminResource = async (req, res) => {
+  const Model = adminModels[req.params.resource];
+  if (!Model) return res.status(404).json({ message: 'Content type not found' });
+  const data = pick(req.body, editableFields[req.params.resource]);
+  if (req.params.resource === 'initiatives') {
+    const message = await validateInitiative(data);
+    if (message) return res.status(400).json({ message });
+  }
+  try {
+    res.status(201).json(await Model.create(data));
+  } catch (error) {
+    reportError(res, error);
+  }
+};
+
+export const updateAdminResource = async (req, res) => {
+  const Model = adminModels[req.params.resource];
+  if (!Model) return res.status(404).json({ message: 'Content type not found' });
+  const data = pick(req.body, editableFields[req.params.resource]);
+  if (req.params.resource === 'initiatives') {
+    const message = await validateInitiative(data);
+    if (message) return res.status(400).json({ message });
+  }
+  try {
+    const record = await Model.findByIdAndUpdate(
+      req.params.id,
+      { $set: data },
+      { new: true, runValidators: true },
+    );
+    if (!record) return res.status(404).json({ message: 'Content record not found' });
+    res.json(record);
+  } catch (error) {
+    reportError(res, error);
+  }
+};
+
+export const deleteAdminResource = async (req, res) => {
+  const Model = adminModels[req.params.resource];
+  if (!Model) return res.status(404).json({ message: 'Content type not found' });
+  const record = await Model.findByIdAndDelete(req.params.id);
+  if (!record) return res.status(404).json({ message: 'Content record not found' });
+  res.status(204).end();
+};
+
+export const uploadSocietyImage = async (req, res) => {
+  const folder = imageFolders[req.body.folder];
+  if (!folder) return res.status(400).json({ message: 'Choose a valid image destination' });
+  if (!req.file) return res.status(400).json({ message: 'Select an image to upload' });
+  try {
+    const image = await uploadImageBuffer(req.file.buffer, { folder });
+    res.status(201).json({ url: image.secure_url, publicId: image.public_id });
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};

@@ -120,65 +120,17 @@
 .orientation-view .section-heading h1, .purchase-view .section-heading h1, .orientation-view .daily-card-head h2, .purchase-view .daily-card-head h2 { font-size: 0; }.orientation-view .section-heading h1::after, .purchase-view .section-heading h1::after { font-size: 38px; }.orientation-view .daily-card-head h2::after, .purchase-view .daily-card-head h2::after { font-size: 13px; }.orientation-view .section-heading h1::after, .orientation-view .daily-card-head h2::after { content: 'Orientation'; }.purchase-view .section-heading h1::after, .purchase-view .daily-card-head h2::after { content: 'Purchases'; }
 @media (max-width: 700px) { .report-form { grid-template-columns: 1fr; }.report-form .button, .report-form .message, .full-field { grid-column: auto; }.member-picker { grid-template-columns: 1fr; } }
 
-/* Public landing page: a restrained type system and room for the real details. */
-.public-site { font-family: 'DM Sans', sans-serif; }
-.public-nav { min-height: 68px; padding-right: clamp(20px, 7vw, 104px); padding-left: clamp(20px, 7vw, 104px); }
-.public-brand { font-family: 'DM Sans', sans-serif; letter-spacing: 0; }
-.public-nav nav { gap: clamp(16px, 2.5vw, 34px); }
-.public-nav nav a { color: #514d47; }
-.public-login { border-color: #bcb4a8; }
-.public-hero { min-height: 0; grid-template-columns: minmax(0, 1.15fr) minmax(220px, .55fr); gap: clamp(40px, 9vw, 130px); padding: clamp(76px, 11vw, 150px) clamp(24px, 12vw, 176px); background: #eee8de; }
-.public-eyebrow { font-family: 'DM Sans', sans-serif; font-size: 11px; font-weight: 600; letter-spacing: .08em; }
-.hero-copy h1, .public-section h2, .final-cta h2 { font-family: 'DM Sans', sans-serif; font-weight: 600; letter-spacing: -.055em; line-height: 1.02; }
-.hero-copy h1 { font-size: clamp(48px, 7vw, 82px); }
-.hero-tagline { max-width: 550px; margin: 22px 0 0; font-size: clamp(18px, 2vw, 22px); line-height: 1.5; }
-.hero-details { grid-template-columns: 1fr 1fr; gap: 20px; max-width: 450px; margin: 30px 0; }
-.hero-details span { display: grid; align-content: start; gap: 5px; }
-.hero-details strong { color: #a04e3c; font-size: 11px; font-weight: 600; }
-.hero-note { align-self: center; padding: 26px 0 26px 25px; border-left: 1px solid #c6bdb0; }
-.hero-note > span { color: #9c4c39; font-size: 11px; font-weight: 600; letter-spacing: .08em; }
-.hero-note p { margin: 20px 0 26px; font-size: clamp(20px, 2.2vw, 27px); font-weight: 500; letter-spacing: -.035em; line-height: 1.35; }
-.hero-note a, .hero-text-link { display: inline-flex; align-items: center; gap: 7px; color: #514d47; font-size: 13px; text-decoration: none; }
-.hero-note a:hover, .hero-text-link:hover { color: #a04e3c; }
-.hero-actions { align-items: center; gap: 20px; }
-.hero-actions .button, .details-register { width: auto; }
-.public-section { padding: clamp(72px, 9vw, 112px) clamp(24px, 12vw, 176px); }
-.split-section { display: block; }
-.split-section > div { max-width: 700px; }
-.public-section h2 { font-size: clamp(34px, 4.5vw, 54px); }
-.split-section > div > p:not(.public-eyebrow) { max-width: 620px; font-size: 16px; line-height: 1.75; }
-.section-intro { align-items: center; }
-.section-intro > p { max-width: 300px; }
-.committee-grid { gap: 12px; }
-.committee-card { min-height: 0; padding: 24px; background: transparent; }
-.committee-card h3 { margin: 0 0 12px; font-family: 'DM Sans', sans-serif; font-size: 18px; font-weight: 600; letter-spacing: -.02em; line-height: 1.35; }
-.committee-card p { margin-bottom: 0; }
-.timeline-section { background: #eee8de; }
-.conference-facts { max-width: 600px; margin: 26px 0 28px; }
-.conference-facts dt { font-family: 'DM Sans', sans-serif; font-size: 11px; letter-spacing: .04em; }
-.conference-facts dd { line-height: 1.5; }
-.details-register { display: inline-flex; text-decoration: none; }
-.history-section { background: #f7f4ed; }
-.history-copy { max-width: 680px; margin: 22px 0 0; color: #625c53; font-size: 16px; line-height: 1.75; }
-.past-section { background: #f7f4ed; }
-.past-intro { max-width: 500px; margin: 15px 0 0; color: #625c53; line-height: 1.65; }
+.public-site { color: var(--conference-text, #282521); background: var(--conference-background, #f7f4ed); }
+.public-site .public-eyebrow { color: var(--conference-accent, #aa533e); }
+.public-site .button-primary { border-color: var(--conference-accent, #aa533e); background: var(--conference-accent, #aa533e); }
+.public-site .hero-copy h1 { color: var(--conference-primary, #282521); }
+.history-section, .past-section { background: #f7f4ed; }
+.history-copy, .past-intro { max-width: 680px; margin: 20px 0 0; color: #625c53; font-size: 16px; line-height: 1.7; }
 .past-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 30px; }
 .past-photo { margin: 0; }
 .past-photo-image { display: block; width: 100%; height: 230px; border: 1px solid #d5ccbf; background: #eee8de; object-fit: cover; }
 .past-photo-slot { display: grid; min-height: 230px; align-content: center; justify-items: center; gap: 10px; padding: 18px; border: 1px dashed #b8aea0; color: #81786c; background: #eee8de; font-size: 13px; text-align: center; }
 .past-photo figcaption { margin-top: 9px; color: #777066; font-size: 12px; }
-@media (max-width: 760px) {
-  .public-nav { flex-wrap: wrap; gap: 12px; }
-  .public-nav nav { display: flex; order: 3; width: 100%; justify-content: space-between; gap: 12px; overflow-x: auto; }
-  .public-nav nav a { white-space: nowrap; }
-  .public-hero { grid-template-columns: 1fr; gap: 36px; padding: 68px 24px; }
-  .hero-note { max-width: 420px; }
-  .hero-actions { align-items: flex-start; flex-direction: column; gap: 16px; }
-  .hero-actions .button { width: 100%; }
-  .section-intro > p { margin-bottom: 0; }
-  .committee-card { padding: 21px; }
-  .past-gallery { grid-template-columns: 1fr; }
-  .past-photo-slot { min-height: 220px; }
-  .conference-facts { grid-template-columns: 1fr 1fr; }
-}
+.details-register { text-decoration: none; }
+@media (max-width: 760px) { .past-gallery { grid-template-columns: 1fr; }.past-photo-slot { min-height: 220px; }.conference-facts { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 420px) { .conference-facts { grid-template-columns: 1fr; } }

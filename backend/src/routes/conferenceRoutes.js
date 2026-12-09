@@ -10,6 +10,7 @@ import {
   getActiveConference,
   getConferenceStatistics,
   getPublicConference,
+  getPublicConferenceBySlug,
   listLoginConferences,
   listConferences,
   updateConference,
@@ -25,6 +26,7 @@ const upload = multer({
 
 router.get('/active', getActiveConference);
 router.get('/available', listLoginConferences);
+router.get('/slug/:slug', getPublicConferenceBySlug);
 router.get('/public/:id', publicConference, getPublicConference);
 router.use(requireAuth, requireAdmin);
 router.get('/', listConferences);
