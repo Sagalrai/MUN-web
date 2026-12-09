@@ -120,6 +120,7 @@ function profileToForm(profile = {}) {
 }
 
 function recordToForm(resource, record = {}) {
+  record ||= {}
   const form = {}
   for (const [field, , type, , choices] of resourceFields[resource]) {
     form[field] = record[field] ?? (
@@ -187,19 +188,19 @@ function recordPayload(resource, form) {
     for (const field of ['startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt']) {
       result[field] = form[field] || null
     }
-    if (resource === 'board' || resource === 'oc') {
-      result.socialLinks = {
-        linkedin: form.linkedin || '',
-        facebook: form.facebook || '',
-        instagram: form.instagram || '',
-      }
-      delete result.linkedin
-      delete result.facebook
-      delete result.instagram
-    }
     if (form.year) result.year = Number(form.year)
     if (form.registrationFee !== '' && form.registrationFee !== undefined) result.registrationFee = Number(form.registrationFee)
     result.order = Number(form.order || 0)
+  }
+  if (resource === 'board' || resource === 'oc') {
+    result.socialLinks = {
+      linkedin: form.linkedin || '',
+      facebook: form.facebook || '',
+      instagram: form.instagram || '',
+    }
+    delete result.linkedin
+    delete result.facebook
+    delete result.instagram
   }
   if (resource === 'history' || resource === 'activities' || resource === 'gallery') result.date = form.date || null
   if (resource === 'board' || resource === 'oc' || resource === 'history' || resource === 'activities' || resource === 'gallery' || resource === 'initiatives') {
@@ -237,7 +238,7 @@ function SocietyManagementPage({ notify }) {
   const [galleryAssets, setGalleryAssets] = useState([])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const memberEditorOpen = ['board', 'oc'].includes(tab)
+  const editorOpen = tab !== 'profile'
     && (record !== null || Object.keys(form).length > 0)
 
   const load = useCallback(async (initializeProfile = false) => {
@@ -259,7 +260,7 @@ function SocietyManagementPage({ notify }) {
     api('/conferences').then(setConferences).catch((loadError) => setError(loadError.message))
   }, [tab])
   useEffect(() => {
-    if (!memberEditorOpen) return undefined
+    if (!editorOpen) return undefined
     const closeOnEscape = (event) => {
       if (event.key === 'Escape') {
         setRecord(null)
@@ -270,7 +271,7 @@ function SocietyManagementPage({ notify }) {
     }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [memberEditorOpen])
+  }, [editorOpen])
 
   const changeTab = (next) => {
     setTab(next)
@@ -416,7 +417,7 @@ function SocietyManagementPage({ notify }) {
   return <div className="page-content society-admin-page">
     <div className="section-heading"><div><p className="eyebrow">Organization content</p><h1>Society management</h1><p className="heading-description">Manage what visitors see across Parivartan Society pages.</p></div></div>
     <div className="society-admin-tabs">{[['profile', 'Society information'], ...resourceTabs].map(([key, label]) => <button className={tab === key ? 'active' : ''} key={key} onClick={() => changeTab(key)}>{label}</button>)}</div>
-    {error && !memberEditorOpen && <p className="message error" role="alert">{error}</p>}
+    {error && !editorOpen && <p className="message error" role="alert">{error}</p>}
     {tab !== 'profile' && <section className="surface society-admin-list">
       <div className="surface-heading"><div><p className="eyebrow">Published and draft content</p><h2>{resourceTabs.find(([key]) => key === tab)?.[1]}</h2></div>{canAddRecord && <button className="button button-primary" onClick={() => edit(null)}><Plus size={15} />{addLabel}</button>}</div>
       {tab === 'websiteCreator' && content?.websiteCreator && <p className="society-admin-note">This legacy creator profile is shown only when no Board or OC member is selected as Website Creator.</p>}
@@ -427,17 +428,17 @@ function SocietyManagementPage({ notify }) {
       </article>) : <p className="society-empty">No content has been added here yet.</p>}
     </section>}
 
-    {(tab === 'profile' || record !== null || (tab !== 'profile' && record === null && Object.keys(form).length > 0)) && <div className={memberEditorOpen ? 'society-member-modal-backdrop' : ''} onMouseDown={(event) => {
-      if (memberEditorOpen && event.target === event.currentTarget) {
+    {(tab === 'profile' || editorOpen || (tab !== 'profile' && record === null && Object.keys(form).length > 0)) && <div className={editorOpen ? 'society-member-modal-backdrop' : ''} onMouseDown={(event) => {
+      if (editorOpen && event.target === event.currentTarget) {
         setRecord(null)
         setForm({})
         setAsset(null)
         setGalleryAssets([])
       }
     }}>
-      <section className={`surface society-editor${memberEditorOpen ? ' society-member-modal' : ''}`} role={memberEditorOpen ? 'dialog' : undefined} aria-modal={memberEditorOpen ? 'true' : undefined} aria-labelledby={memberEditorOpen ? 'society-member-form-title' : undefined}>
-      <div className="surface-heading"><div><p className="eyebrow">{tab === 'profile' ? 'Organization profile' : record ? 'Edit content' : 'New content'}</p><h2 id={memberEditorOpen ? 'society-member-form-title' : undefined}>{tab === 'profile' ? 'Society information' : memberEditorOpen ? `${record ? 'Edit' : 'Add'} ${editorTitle}` : record ? 'Edit item' : 'Add item'}</h2></div>{tab !== 'profile' && <button className="icon-button" onClick={() => { setRecord(null); setForm({}); setAsset(null); setGalleryAssets([]) }} aria-label="Close editor"><X size={17} /></button>}</div>
-      {error && memberEditorOpen && <p className="message error society-member-modal-error" role="alert">{error}</p>}
+      <section className={`surface society-editor${editorOpen ? ' society-member-modal' : ''}`} role={editorOpen ? 'dialog' : undefined} aria-modal={editorOpen ? 'true' : undefined} aria-labelledby={editorOpen ? 'society-member-form-title' : undefined}>
+      <div className="surface-heading"><div><p className="eyebrow">{tab === 'profile' ? 'Organization profile' : record ? 'Edit content' : 'New content'}</p><h2 id={editorOpen ? 'society-member-form-title' : undefined}>{tab === 'profile' ? 'Society information' : editorOpen ? `${record ? 'Edit' : 'Add'} ${editorTitle}` : record ? 'Edit item' : 'Add item'}</h2></div>{tab !== 'profile' && <button className="icon-button" onClick={() => { setRecord(null); setForm({}); setAsset(null); setGalleryAssets([]) }} aria-label="Close editor"><X size={17} /></button>}</div>
+      {error && editorOpen && <p className="message error society-member-modal-error" role="alert">{error}</p>}
       {tab === 'profile' ? <form className="report-form" onSubmit={save}>
         {[
           ['name', 'Organization name', 'text'], ['shortName', 'Short name', 'text'], ['tagline', 'Tagline', 'text'],
