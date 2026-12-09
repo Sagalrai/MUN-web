@@ -6,6 +6,12 @@ const societyOCMemberSchema = new mongoose.Schema({
   phone: { type: String, required: true, trim: true, maxlength: 40 },
   photo: { type: String, required: true, trim: true },
   photoPublicId: { type: String, trim: true, default: '' },
+  department: { type: String, trim: true, maxlength: 120, default: '' },
+  socialLinks: {
+    linkedin: { type: String, trim: true, maxlength: 500, default: '' },
+    facebook: { type: String, trim: true, maxlength: 500, default: '' },
+    instagram: { type: String, trim: true, maxlength: 500, default: '' },
+  },
   order: { type: Number, min: 0, default: 0 },
   published: { type: Boolean, default: true },
 }, { timestamps: true });

@@ -28,8 +28,8 @@ const editableProfileFields = [
   'homePhoto1', 'homePhoto1PublicId', 'homePhoto2', 'homePhoto2PublicId', 'homePhoto3', 'homePhoto3PublicId', 'contact', 'socialLinks',
 ];
 const editableFields = {
-  board: ['name', 'position', 'phone', 'responsibility', 'biography', 'photo', 'photoPublicId', 'order', 'published'],
-  oc: ['name', 'designation', 'phone', 'photo', 'photoPublicId', 'order', 'published'],
+  board: ['name', 'position', 'phone', 'department', 'socialLinks', 'responsibility', 'biography', 'photo', 'photoPublicId', 'order', 'published'],
+  oc: ['name', 'designation', 'phone', 'department', 'socialLinks', 'photo', 'photoPublicId', 'order', 'published'],
   websiteCreator: ['name', 'designation', 'photo', 'photoPublicId'],
   history: ['title', 'date', 'description', 'photo', 'photoPublicId', 'order', 'published'],
   activities: ['title', 'slug', 'category', 'excerpt', 'description', 'date', 'coverImage', 'coverImagePublicId', 'order', 'status'],
@@ -56,6 +56,7 @@ const imageFolders = {
 const pick = (source, fields) => Object.fromEntries(
   fields.filter((field) => Object.hasOwn(source || {}, field)).map((field) => [field, source[field]]),
 );
+const plainRecord = (record) => (typeof record?.toObject === 'function' ? record.toObject() : record);
 
 const reportError = (res, error) => {
   if (error?.name === 'ValidationError' || error?.name === 'CastError') {
@@ -82,7 +83,20 @@ const validateProfileLinks = (data) => {
   ];
   return links.every(safeHttpUrl) ? null : 'Website and social links must use http or https';
 };
-
+const validateMemberLinks = (data) => {
+  if (!Object.hasOwn(data, 'socialLinks')) return null;
+  if (!data.socialLinks || typeof data.socialLinks !== 'object' || Array.isArray(data.socialLinks)) {
+    return 'Member social links must be provided as a link object';
+  }
+  const socialLinks = {};
+  for (const platform of ['linkedin', 'facebook', 'instagram']) {
+    const url = data.socialLinks[platform] || '';
+    if (!safeHttpUrl(url)) return 'Member social links must use http or https';
+    socialLinks[platform] = url;
+  }
+  data.socialLinks = socialLinks;
+  return null;
+};
 const validateInitiative = async (data) => {
   if (data.targetType === 'conference') {
     if (!data.targetSlug) return 'Choose a conference edition';
@@ -99,6 +113,44 @@ const validateInitiative = async (data) => {
   return null;
 };
 
+const setWebsiteCreatorMember = async (memberType, member, designated) => {
+  if (!designated) {
+    await clearWebsiteCreatorMember(memberType, member);
+    return;
+  }
+  await SocietyWebsiteCreator.findOneAndUpdate(
+    { key: 'website-creator' },
+    {
+      $set: { memberId: member._id, memberType },
+      $setOnInsert: {
+        key: 'website-creator',
+        name: member.name,
+        designation: member.position || member.designation,
+        photo: member.photo,
+        photoPublicId: member.photoPublicId || '',
+        memberOnly: true,
+      },
+    },
+    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
+  );
+};
+
+const clearWebsiteCreatorMember = async (memberType, member) => {
+  const filter = { key: 'website-creator', memberId: member._id, memberType };
+  const creatorConfig = await SocietyWebsiteCreator.findOne(filter).select('memberOnly').lean();
+  if (!creatorConfig) return;
+  if (creatorConfig.memberOnly) {
+    await SocietyWebsiteCreator.deleteOne({ ...filter, memberOnly: true });
+    return;
+  }
+  await SocietyWebsiteCreator.updateOne(filter, { $unset: { memberId: 1, memberType: 1 } });
+};
+
+const isWebsiteCreatorMember = (member, memberType, creatorConfig) => (
+  String(creatorConfig?.memberId || '') === String(member._id)
+  && creatorConfig?.memberType === memberType
+);
+
 export const getPublicSociety = async (req, res) => {
   const [profile, board, ocMembers, websiteCreator, history, activities, gallery, initiatives, activeConference, pastConferences] = await Promise.all([
     SocietyProfile.findOne({ key: 'parivartan' }).select(publicProfileFields).lean(),
@@ -106,9 +158,9 @@ export const getPublicSociety = async (req, res) => {
       published: true,
       phone: { $exists: true, $nin: ['', null] },
       photo: { $exists: true, $nin: ['', null] },
-    }).sort({ order: 1, name: 1 }).select('name position phone responsibility biography photo order').lean(),
-    SocietyOCMember.find({ published: true }).sort({ order: 1, name: 1 }).select('name designation phone photo order').lean(),
-    SocietyWebsiteCreator.findOne({ key: 'website-creator' }).select('name designation photo').lean(),
+    }).sort({ order: 1, name: 1 }).select('name position phone department socialLinks responsibility biography photo order').lean(),
+    SocietyOCMember.find({ published: true }).sort({ order: 1, name: 1 }).select('name designation phone department socialLinks photo order').lean(),
+    SocietyWebsiteCreator.findOne({ key: 'website-creator' }).select('name designation photo memberId memberType').lean(),
     HistoryMilestone.find({ published: true }).sort({ date: 1, order: 1 }).select('title date description photo order').lean(),
     Activity.find({ status: 'published' }).sort({ order: 1, date: -1 }).limit(6).select('title slug category excerpt date coverImage order').lean(),
     GalleryItem.find({ published: true }).sort({ order: 1, date: -1 }).limit(12).select('image caption category eventName date order').lean(),
@@ -137,6 +189,15 @@ export const getPublicSociety = async (req, res) => {
       order: 0,
     });
   }
+  const websiteCreatorMember = Boolean(websiteCreator?.memberId && websiteCreator?.memberType);
+  const publicBoard = board.map((member) => ({
+    ...member,
+    isWebsiteCreator: isWebsiteCreatorMember(member, 'board', websiteCreator),
+  }));
+  const publicOCMembers = ocMembers.map((member) => ({
+    ...member,
+    isWebsiteCreator: isWebsiteCreatorMember(member, 'oc', websiteCreator),
+  }));
   res.json({
     profile: profile || {
       name: 'Parivartan Society',
@@ -152,9 +213,11 @@ export const getPublicSociety = async (req, res) => {
       contact: {},
       socialLinks: {},
     },
-    board,
-    ocMembers,
-    websiteCreator,
+    board: publicBoard,
+    ocMembers: publicOCMembers,
+    websiteCreator: websiteCreatorMember || !websiteCreator
+      ? null
+      : pick(websiteCreator, ['name', 'designation', 'photo']),
     history,
     activities,
     gallery,
@@ -238,7 +301,19 @@ export const getAdminSocietyContent = async (req, res) => {
     Event.find().sort({ order: 1, startsAt: 1 }).lean(),
     FeaturedInitiative.find().sort({ order: 1, createdAt: 1 }).lean(),
   ]);
-  res.json({ profile, board, ocMembers, websiteCreator, history, activities, gallery, events, initiatives });
+  const memberCreatorAssigned = Boolean(websiteCreator?.memberId && websiteCreator?.memberType);
+  res.json({
+    profile,
+    board: board.map((member) => ({ ...member, isWebsiteCreator: isWebsiteCreatorMember(member, 'board', websiteCreator) })),
+    ocMembers: ocMembers.map((member) => ({ ...member, isWebsiteCreator: isWebsiteCreatorMember(member, 'oc', websiteCreator) })),
+    websiteCreator: memberCreatorAssigned ? null : websiteCreator,
+    websiteCreatorAssigned: memberCreatorAssigned,
+    history,
+    activities,
+    gallery,
+    events,
+    initiatives,
+  });
 };
 
 export const updateSocietyProfile = async (req, res) => {
@@ -261,6 +336,13 @@ export const listAdminResource = async (req, res) => {
   const Model = adminModels[req.params.resource];
   if (!Model) return res.status(404).json({ message: 'Content type not found' });
   const records = await Model.find().sort({ order: 1, createdAt: 1 }).lean();
+  if (['board', 'oc'].includes(req.params.resource)) {
+    const creatorConfig = await SocietyWebsiteCreator.findOne({ key: 'website-creator' }).select('memberId memberType').lean();
+    return res.json(records.map((member) => ({
+      ...member,
+      isWebsiteCreator: isWebsiteCreatorMember(member, req.params.resource, creatorConfig),
+    })));
+  }
   res.json(records);
 };
 
@@ -268,6 +350,10 @@ export const createAdminResource = async (req, res) => {
   const Model = adminModels[req.params.resource];
   if (!Model) return res.status(404).json({ message: 'Content type not found' });
   const data = pick(req.body, editableFields[req.params.resource]);
+  if (['board', 'oc'].includes(req.params.resource)) {
+    const linkError = validateMemberLinks(data);
+    if (linkError) return res.status(400).json({ message: linkError });
+  }
   if (['board', 'oc', 'websiteCreator'].includes(req.params.resource) && !data.photo) {
     return res.status(400).json({ message: 'Upload a profile photo for this member' });
   }
@@ -287,7 +373,11 @@ export const createAdminResource = async (req, res) => {
     return res.status(400).json({ message: 'Registration links must be relative paths or use http or https' });
   }
   try {
-    res.status(201).json(await Model.create(data));
+    const record = await Model.create(data);
+    const memberResource = ['board', 'oc'].includes(req.params.resource);
+    const designated = memberResource && req.body.isWebsiteCreator === true;
+    if (designated) await setWebsiteCreatorMember(req.params.resource, record, true);
+    res.status(201).json(memberResource ? { ...plainRecord(record), isWebsiteCreator: designated } : record);
   } catch (error) {
     reportError(res, error);
   }
@@ -297,6 +387,10 @@ export const updateAdminResource = async (req, res) => {
   const Model = adminModels[req.params.resource];
   if (!Model) return res.status(404).json({ message: 'Content type not found' });
   const data = pick(req.body, editableFields[req.params.resource]);
+  if (['board', 'oc'].includes(req.params.resource)) {
+    const linkError = validateMemberLinks(data);
+    if (linkError) return res.status(400).json({ message: linkError });
+  }
   if (['board', 'oc'].includes(req.params.resource) && !data.phone) {
     return res.status(400).json({ message: 'Enter a phone number for this member' });
   }
@@ -317,6 +411,18 @@ export const updateAdminResource = async (req, res) => {
       { new: true, runValidators: true },
     );
     if (!record) return res.status(404).json({ message: 'Content record not found' });
+    const memberResource = ['board', 'oc'].includes(req.params.resource);
+    if (memberResource) {
+      const designated = Object.hasOwn(req.body, 'isWebsiteCreator')
+        ? req.body.isWebsiteCreator === true
+        : Boolean(await SocietyWebsiteCreator.exists({
+          key: 'website-creator',
+          memberId: record._id,
+          memberType: req.params.resource,
+        }));
+      await setWebsiteCreatorMember(req.params.resource, record, designated);
+      return res.json({ ...plainRecord(record), isWebsiteCreator: designated });
+    }
     res.json(record);
   } catch (error) {
     reportError(res, error);
@@ -328,6 +434,9 @@ export const deleteAdminResource = async (req, res) => {
   if (!Model) return res.status(404).json({ message: 'Content type not found' });
   const record = await Model.findByIdAndDelete(req.params.id);
   if (!record) return res.status(404).json({ message: 'Content record not found' });
+  if (['board', 'oc'].includes(req.params.resource)) {
+    await clearWebsiteCreatorMember(req.params.resource, record);
+  }
   res.status(204).end();
 };
 

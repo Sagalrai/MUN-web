@@ -4,8 +4,8 @@ import { api } from './api'
 import { compressPhoto } from './image'
 
 const resourceTabs = [
-  ['board', 'Board'],
-  ['oc', 'Organising committee'],
+  ['board', 'Board Members'],
+  ['oc', 'Organizing Committee'],
   ['websiteCreator', 'Website creator'],
   ['history', 'History'],
   ['activities', 'Activities'],
@@ -18,12 +18,20 @@ const resourceFields = {
   board: [
     ['name', 'Full name', 'text', true], ['position', 'Official designation / post', 'text', true],
     ['phone', 'Phone number', 'tel', true],
+    ['department', 'Department / organization', 'text'],
+    ['linkedin', 'LinkedIn profile URL', 'url'], ['facebook', 'Facebook profile URL', 'url'],
+    ['instagram', 'Instagram profile URL', 'url'],
+    ['isWebsiteCreator', 'Website Creator', 'checkbox'],
     ['responsibility', 'Responsibilities', 'textarea'], ['biography', 'Short biography', 'textarea'],
     ['order', 'Display order', 'number'], ['published', 'Published', 'checkbox'],
   ],
   oc: [
     ['name', 'Full name', 'text', true], ['designation', 'Official designation / post', 'text', true],
-    ['phone', 'Phone number', 'tel', true], ['order', 'Display order', 'number'], ['published', 'Published', 'checkbox'],
+    ['phone', 'Phone number', 'tel', true], ['department', 'Department / organization', 'text'],
+    ['linkedin', 'LinkedIn profile URL', 'url'], ['facebook', 'Facebook profile URL', 'url'],
+    ['instagram', 'Instagram profile URL', 'url'],
+    ['isWebsiteCreator', 'Website Creator', 'checkbox'],
+    ['order', 'Display order', 'number'], ['published', 'Published', 'checkbox'],
   ],
   websiteCreator: [
     ['name', 'Full name', 'text', true], ['designation', 'Designation', 'text', true],
@@ -131,6 +139,13 @@ function recordToForm(resource, record = {}) {
     form.photo = record.photo || ''
     form.photoPublicId = record.photoPublicId || ''
   }
+  if (['board', 'oc'].includes(resource)) {
+    form.department = record.department || ''
+    form.linkedin = record.socialLinks?.linkedin || ''
+    form.facebook = record.socialLinks?.facebook || ''
+    form.instagram = record.socialLinks?.instagram || ''
+    form.isWebsiteCreator = Boolean(record.isWebsiteCreator)
+  }
   return form
 }
 
@@ -172,6 +187,16 @@ function recordPayload(resource, form) {
     for (const field of ['startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt']) {
       result[field] = form[field] || null
     }
+    if (resource === 'board' || resource === 'oc') {
+      result.socialLinks = {
+        linkedin: form.linkedin || '',
+        facebook: form.facebook || '',
+        instagram: form.instagram || '',
+      }
+      delete result.linkedin
+      delete result.facebook
+      delete result.instagram
+    }
     if (form.year) result.year = Number(form.year)
     if (form.registrationFee !== '' && form.registrationFee !== undefined) result.registrationFee = Number(form.registrationFee)
     result.order = Number(form.order || 0)
@@ -212,6 +237,8 @@ function SocietyManagementPage({ notify }) {
   const [galleryAssets, setGalleryAssets] = useState([])
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const memberEditorOpen = ['board', 'oc'].includes(tab)
+    && (record !== null || Object.keys(form).length > 0)
 
   const load = useCallback(async (initializeProfile = false) => {
     try {
@@ -231,6 +258,19 @@ function SocietyManagementPage({ notify }) {
     if (tab !== 'initiatives') return
     api('/conferences').then(setConferences).catch((loadError) => setError(loadError.message))
   }, [tab])
+  useEffect(() => {
+    if (!memberEditorOpen) return undefined
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        setRecord(null)
+        setForm({})
+        setAsset(null)
+        setGalleryAssets([])
+      }
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [memberEditorOpen])
 
   const changeTab = (next) => {
     setTab(next)
@@ -369,23 +409,34 @@ function SocietyManagementPage({ notify }) {
   }
   const recordList = tab === 'profile' ? [] : tab === 'websiteCreator' ? (content?.websiteCreator ? [content.websiteCreator] : []) : content?.[tab] || []
   const imageField = ['board', 'history', 'oc', 'websiteCreator'].includes(tab) ? 'photo' : tab === 'gallery' ? 'image' : tab === 'initiatives' ? 'image' : 'coverImage'
-  const canAddRecord = tab !== 'websiteCreator' || !content?.websiteCreator
+  const canAddRecord = tab !== 'websiteCreator' || (!content?.websiteCreator && !content?.websiteCreatorAssigned)
+  const addLabel = tab === 'board' ? 'Add Board Member' : tab === 'oc' ? 'Add OC Member' : 'Add item'
+  const editorTitle = tab === 'board' ? 'Board Member' : tab === 'oc' ? 'OC Member' : 'item'
 
   return <div className="page-content society-admin-page">
     <div className="section-heading"><div><p className="eyebrow">Organization content</p><h1>Society management</h1><p className="heading-description">Manage what visitors see across Parivartan Society pages.</p></div></div>
     <div className="society-admin-tabs">{[['profile', 'Society information'], ...resourceTabs].map(([key, label]) => <button className={tab === key ? 'active' : ''} key={key} onClick={() => changeTab(key)}>{label}</button>)}</div>
     {error && <p className="message error" role="alert">{error}</p>}
     {tab !== 'profile' && <section className="surface society-admin-list">
-      <div className="surface-heading"><div><p className="eyebrow">Published and draft content</p><h2>{resourceTabs.find(([key]) => key === tab)?.[1]}</h2></div>{canAddRecord && <button className="button button-primary" onClick={() => edit(null)}><Plus size={15} />Add item</button>}</div>
-      {tab === 'websiteCreator' && content?.websiteCreator && <p className="society-admin-note">There is one Website Creator profile. Choose Edit to update it.</p>}
+      <div className="surface-heading"><div><p className="eyebrow">Published and draft content</p><h2>{resourceTabs.find(([key]) => key === tab)?.[1]}</h2></div>{canAddRecord && <button className="button button-primary" onClick={() => edit(null)}><Plus size={15} />{addLabel}</button>}</div>
+      {tab === 'websiteCreator' && content?.websiteCreator && <p className="society-admin-note">This legacy creator profile is shown only when no Board or OC member is selected as Website Creator.</p>}
+      {tab === 'websiteCreator' && content?.websiteCreatorAssigned && <p className="society-admin-note">The Website Creator is selected from a Board or OC member. Edit that member to change the designation.</p>}
       {recordList.length ? recordList.map((item) => <article className="society-admin-row" key={item._id}>
-        <div>{item[imageField] && <img src={item[imageField]} alt="" />}<span><strong>{item.name || item.title || item.caption || item.image || 'Untitled item'}</strong><small>{item.position || item.designation || item.category || item.status || (item.published ? 'Published' : 'Hidden')}</small></span></div>
+        <div>{item[imageField] && <img src={item[imageField]} alt="" />}<span className="society-admin-member-meta"><strong>{item.name || item.title || item.caption || item.image || 'Untitled item'}</strong><small>{item.position || item.designation || item.category || item.status || (item.published ? 'Published' : 'Hidden')}{item.department ? ` · ${item.department}` : ''}{item.phone ? ` · ${item.phone}` : ''}</small>{item.isWebsiteCreator && <small className="society-admin-creator-label">Website Creator</small>}</span></div>
         <span className="society-admin-actions"><button className="row-action" title="Edit" onClick={() => edit(item)}><Pencil size={15} /></button><button className="row-action danger" title="Delete" onClick={() => remove(item)}><Trash2 size={15} /></button></span>
       </article>) : <p className="society-empty">No content has been added here yet.</p>}
     </section>}
 
-    {(tab === 'profile' || record !== null || (tab !== 'profile' && record === null && Object.keys(form).length > 0)) && <section className="surface society-editor">
-      <div className="surface-heading"><div><p className="eyebrow">{tab === 'profile' ? 'Organization profile' : record ? 'Edit content' : 'New content'}</p><h2>{tab === 'profile' ? 'Society information' : record ? 'Edit item' : 'Add item'}</h2></div>{tab !== 'profile' && <button className="icon-button" onClick={() => { setRecord(null); setForm({}); setAsset(null); setGalleryAssets([]) }} aria-label="Close editor"><X size={17} /></button>}</div>
+    {(tab === 'profile' || record !== null || (tab !== 'profile' && record === null && Object.keys(form).length > 0)) && <div className={memberEditorOpen ? 'society-member-modal-backdrop' : ''} onMouseDown={(event) => {
+      if (memberEditorOpen && event.target === event.currentTarget) {
+        setRecord(null)
+        setForm({})
+        setAsset(null)
+        setGalleryAssets([])
+      }
+    }}>
+      <section className={`surface society-editor${memberEditorOpen ? ' society-member-modal' : ''}`} role={memberEditorOpen ? 'dialog' : undefined} aria-modal={memberEditorOpen ? 'true' : undefined} aria-labelledby={memberEditorOpen ? 'society-member-form-title' : undefined}>
+      <div className="surface-heading"><div><p className="eyebrow">{tab === 'profile' ? 'Organization profile' : record ? 'Edit content' : 'New content'}</p><h2 id={memberEditorOpen ? 'society-member-form-title' : undefined}>{tab === 'profile' ? 'Society information' : memberEditorOpen ? `${record ? 'Edit' : 'Add'} ${editorTitle}` : record ? 'Edit item' : 'Add item'}</h2></div>{tab !== 'profile' && <button className="icon-button" onClick={() => { setRecord(null); setForm({}); setAsset(null); setGalleryAssets([]) }} aria-label="Close editor"><X size={17} /></button>}</div>
       {tab === 'profile' ? <form className="report-form" onSubmit={save}>
         {[
           ['name', 'Organization name', 'text'], ['shortName', 'Short name', 'text'], ['tagline', 'Tagline', 'text'],
@@ -416,7 +467,8 @@ function SocietyManagementPage({ notify }) {
         {tab === 'events' && <AssetPicker label="Add gallery images" multiple onChange={setGalleryAssets} />}
         <button className="button button-primary full-field" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving...' : record ? 'Save changes' : 'Add content'}</button>
       </form>}
-    </section>}
+      </section>
+    </div>}
   </div>
 }
 

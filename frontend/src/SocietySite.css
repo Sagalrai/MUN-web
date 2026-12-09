@@ -166,24 +166,37 @@
 .board-responsibility { font-weight: 600; }
 .society-team-page { min-height: 60vh; }
 .leadership-section { padding: clamp(72px, 9vw, 118px) clamp(24px, 8vw, 120px); background: #f3f0e9; }
-.leadership-section-heading { max-width: 1540px; margin: 0 auto 42px; }
+.leadership-section-heading { max-width: 1540px; margin: 0 auto 46px; }
 .leadership-section-heading h2 { margin: 0; color: #172033; font-family: 'Playfair Display', Georgia, serif; font-size: clamp(36px, 5vw, 58px); font-weight: 500; letter-spacing: -.035em; }
+.leadership-section-heading > p:last-child { max-width: 690px; margin: 13px 0 0; color: #687286; font-size: 14px; line-height: 1.7; }
 .leadership-group { max-width: 1540px; margin: 0 auto; }
 .leadership-group + .leadership-group { margin-top: 58px; }
-.leadership-group > h3 { margin: 0 0 20px; color: #273149; font-size: 15px; font-weight: 700; letter-spacing: .03em; }
-.leadership-card-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
-.leadership-card { min-width: 0; overflow: hidden; border: 1px solid rgba(30,40,58,.09); border-radius: 14px; background: #fff; box-shadow: 0 8px 26px rgba(27,36,52,.055); animation: leadership-card-enter .5s both; animation-delay: calc(var(--member-index, 0) * 65ms); transition: transform .24s ease, box-shadow .24s ease; }
+.leadership-group > h3 { margin: 0 0 20px; color: #273149; font-family: 'Playfair Display', Georgia, serif; font-size: 22px; font-weight: 500; }
+.leadership-card-grid { display: grid; grid-auto-rows: 1fr; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; gap: 20px; }
+.leadership-card { display: flex; min-width: 0; height: 100%; flex-direction: column; overflow: hidden; border: 1px solid rgba(30,40,58,.09); border-radius: 15px; background: #fff; box-shadow: 0 8px 26px rgba(27,36,52,.055); animation: leadership-card-enter .5s both; animation-delay: calc(var(--member-index, 0) * 65ms); transition: transform .24s ease, box-shadow .24s ease, border-color .24s ease; }
 .leadership-card:hover { transform: translateY(-5px); box-shadow: 0 18px 34px rgba(27,36,52,.12); }
-.leadership-card-photo { position: relative; overflow: hidden; aspect-ratio: 4 / 4.3; background: linear-gradient(145deg, #e5e0d7, #d5d9df); }
-.leadership-card-photo img { width: 100%; height: 100%; object-fit: cover; transition: transform .45s ease; }
+.leadership-card-photo { position: relative; overflow: hidden; aspect-ratio: 1.18 / 1; background: linear-gradient(145deg, #e5e0d7, #d5d9df); }
+.leadership-card-photo img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .45s ease; }
 .leadership-card:hover .leadership-card-photo img { transform: scale(1.045); }
-.leadership-card-photo > span:not(.leadership-card-group) { display: grid; width: 100%; height: 100%; place-items: center; color: #39445a; font-family: 'Playfair Display', Georgia, serif; font-size: 46px; }
-.leadership-card-group { position: absolute; bottom: 12px; left: 12px; padding: 6px 9px; border: 1px solid rgba(255,255,255,.3); border-radius: 20px; color: #fff; background: rgba(8,15,30,.66); font-size: 9px; font-weight: 700; letter-spacing: .05em; backdrop-filter: blur(8px); }
-.leadership-card-copy { padding: 17px 18px 19px; }
+.leadership-card-photo > span:not(.leadership-card-group):not(.leadership-creator-badge) { display: grid; width: 100%; height: 100%; place-items: center; color: #39445a; font-family: 'Playfair Display', Georgia, serif; font-size: 46px; }
+.leadership-card-group { position: absolute; bottom: 12px; left: 12px; max-width: calc(100% - 24px); padding: 6px 9px; overflow: hidden; border: 1px solid rgba(255,255,255,.3); border-radius: 20px; color: #fff; background: rgba(8,15,30,.66); font-size: 9px; font-weight: 700; letter-spacing: .05em; text-overflow: ellipsis; white-space: nowrap; backdrop-filter: blur(8px); }
+.leadership-creator-badge { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 9px; border: 1px solid rgba(255,255,255,.28); border-radius: 20px; color: #fff; background: rgba(20,29,44,.84); box-shadow: 0 4px 12px rgba(13,22,37,.16); font-size: 9px; font-weight: 700; transition: transform .25s ease, background .25s ease; }
+.leadership-creator-badge svg { color: #ff9a68; }
+.leadership-card-copy { display: flex; min-height: 160px; flex: 1; flex-direction: column; align-items: flex-start; padding: 17px 18px 19px; }
 .leadership-card-copy h4 { margin: 0; color: #182135; font-family: 'Playfair Display', Georgia, serif; font-size: 20px; font-weight: 600; line-height: 1.25; }
 .leadership-designation { margin: 7px 0 0; color: #a75436; font-size: 11px; font-weight: 700; }
-.leadership-phone { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; color: #687286 !important; font-size: 11px; text-decoration: none; }
+.leadership-department { margin: 11px 0 0; padding: 7px 9px; border: 1px solid #eceef1; border-radius: 7px; color: #57647a; background: #f7f8fa; font-size: 10px; line-height: 1.4; }
+.leadership-phone { display: inline-flex; align-items: center; gap: 7px; margin-top: auto; padding-top: 13px; color: #687286 !important; font-size: 11px; text-decoration: none; }
+.leadership-phone svg { color: #f45b16; }
 .leadership-phone:hover { color: #ec5b20 !important; }
+.leadership-social-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; padding-top: 10px; border-top: 1px solid #f0f1f3; }
+.leadership-social-links a { display: inline-flex; align-items: center; gap: 3px; padding: 5px 7px; border: 1px solid #e8ebef; border-radius: 6px; color: #58657a; font-size: 9px; font-weight: 600; text-decoration: none; transition: color .2s ease, border-color .2s ease; }
+.leadership-social-links a:hover { border-color: #f5b08f; color: #d94d12; }
+.leadership-card.is-website-creator { border-color: rgba(244,91,22,.48); animation: leadership-card-enter .5s both, website-creator-glow 4s ease-in-out 1s infinite; }
+.leadership-card.is-website-creator:hover { transform: translateY(-7px) scale(1.012); border-color: rgba(244,91,22,.8); box-shadow: 0 18px 38px rgba(166,76,37,.17); }
+.leadership-card.is-website-creator:hover .leadership-creator-badge { transform: translateY(-2px); background: rgba(153,58,24,.92); }
+.leadership-card.is-website-creator .leadership-card-copy h4 { color: #a94319; }
+@keyframes website-creator-glow { 0%, 100% { box-shadow: 0 8px 26px rgba(27,36,52,.055); } 50% { box-shadow: 0 10px 31px rgba(244,91,22,.13), 0 0 0 1px rgba(244,91,22,.12); } }
 .website-creator-recognition { display: grid; width: min(1120px, calc(100% - 48px)); grid-template-columns: minmax(210px, .7fr) 1.3fr; align-items: center; gap: clamp(25px, 6vw, 72px); margin: clamp(60px, 8vw, 100px) auto; padding: clamp(22px, 4vw, 44px); border: 1px solid rgba(242,100,42,.35); border-radius: 20px; color: #fff; background: radial-gradient(ellipse at 0% 100%, rgba(181,57,26,.29), transparent 45%), linear-gradient(120deg, #0b1222, #17233a); box-shadow: 0 24px 60px rgba(18,28,47,.17); }
 .website-creator-photo { overflow: hidden; aspect-ratio: 1 / 1; border: 3px solid rgba(255,255,255,.16); border-radius: 15px; background: #263248; }
 .website-creator-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -193,8 +206,9 @@
 .website-creator-copy > p:last-child { margin: 0; color: #b7c0d0; font-size: 13px; }
 @keyframes leadership-card-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) {
-  .leadership-card { animation: none; transition: none; }
+  .leadership-card, .leadership-card.is-website-creator { animation: none; transition: none; }
   .leadership-card-photo img { transition: none; }
+  .leadership-creator-badge { transition: none; }
 }
 .society-gallery-preview { background: #eee8de; }
 .society-gallery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 28px; }
@@ -299,6 +313,13 @@
 .society-admin-preview { display: block; max-width: min(220px, 100%); max-height: 120px; margin-bottom: 7px; object-fit: contain; object-position: left; }
 .society-upload-selected { display: block; margin-top: 5px; color: #356c50; }
 .society-admin-page .check-row { display: flex; align-items: center; gap: 8px; }
+.society-member-modal-backdrop { position: fixed; z-index: 1200; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(9,16,29,.62); backdrop-filter: blur(4px); }
+.society-admin-page .society-member-modal { width: min(780px, 100%); max-height: min(880px, calc(100vh - 48px)); margin: 0; padding: 24px; overflow: auto; border: 1px solid rgba(255,255,255,.75); box-shadow: 0 28px 90px rgba(8,15,28,.32); }
+.society-member-modal .surface-heading { position: sticky; z-index: 1; top: -24px; margin: -24px -24px 0; padding: 20px 24px 16px; background: #fff; }
+.society-member-modal .society-asset-picker { grid-column: 1 / -1; }
+.society-member-modal .report-form { margin-top: 16px; }
+.society-admin-list .society-admin-row .society-admin-member-meta { display: flex; min-width: 0; flex-direction: column; }
+.society-admin-member-meta .society-admin-creator-label { display: inline-flex; width: fit-content; align-items: center; gap: 5px; margin-top: 5px; padding: 4px 6px; border-radius: 20px; color: #a94319; background: #fff0e8; font-size: 9px; font-weight: 700; }
 
 @media (max-width: 1100px) {
   .society-nav { gap: 16px; }
@@ -313,8 +334,7 @@
   .society-nav { flex-wrap: wrap; gap: 13px; }
   .society-nav nav { order: 3; width: 100%; justify-content: space-between; overflow-x: auto; }
   .society-hero { min-height: 560px; }
-  .society-intro, .society-history-strip, .initiative-feature { grid-template-columns: 1fr; }
-  .initiative-feature > img, .initiative-image-placeholder { min-height: 300px; }
+  .society-intro, .society-history-strip { grid-template-columns: 1fr; }
   .society-card-grid, .board-full-grid, .mun-previous-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .leadership-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .board-preview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -382,6 +402,12 @@
   .leadership-card-copy h4 { font-size: 16px; }
   .leadership-card-group { bottom: 8px; left: 8px; font-size: 8px; }
   .leadership-phone { font-size: 9px; }
+  .leadership-card-grid { grid-template-columns: 1fr; }
+  .leadership-card-photo { aspect-ratio: 1.25 / 1; }
+  .leadership-card-copy { min-height: 142px; padding: 15px; }
+  .society-member-modal-backdrop { align-items: end; padding: 0; }
+  .society-admin-page .society-member-modal { width: 100%; max-height: 92vh; padding: 17px; border-radius: 16px 16px 0 0; }
+  .society-member-modal .surface-heading { top: -17px; margin: -17px -17px 0; padding: 16px 17px 12px; }
   .website-creator-recognition { width: calc(100% - 36px); grid-template-columns: 1fr; gap: 21px; margin: 42px auto; padding: 18px; }
   .website-creator-photo { width: min(100%, 300px); }
   .society-hero { min-height: 520px; padding: 65px 22px; }

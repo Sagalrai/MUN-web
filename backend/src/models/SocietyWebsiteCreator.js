@@ -6,6 +6,9 @@ const societyWebsiteCreatorSchema = new mongoose.Schema({
   designation: { type: String, required: true, trim: true, maxlength: 120 },
   photo: { type: String, required: true, trim: true },
   photoPublicId: { type: String, trim: true, default: '' },
+  memberId: { type: mongoose.Schema.Types.ObjectId, default: undefined },
+  memberType: { type: String, enum: ['board', 'oc'], default: undefined },
+  memberOnly: { type: Boolean, default: false },
 }, { timestamps: true });
 
 export default mongoose.model('SocietyWebsiteCreator', societyWebsiteCreatorSchema);

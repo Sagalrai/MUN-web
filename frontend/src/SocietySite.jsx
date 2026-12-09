@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from 'react'
 import { Link, Route, Routes, useParams } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, CalendarDays, Mail, MapPin, Phone } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CalendarDays, Code2, Mail, MapPin, Phone } from 'lucide-react'
 import { api } from './api'
 import './SocietySite.css'
 
@@ -192,11 +192,6 @@ function SocietyHome() {
           <div><p>{profile.introduction || 'We bring students together through Model UN, events, and community projects.'}</p><Link className="society-text-link" to="/about">About us <ArrowRight size={16} /></Link></div>
         </section>
 
-        {featured && <section className="initiative-feature">
-          <div className="initiative-copy"><p className="society-eyebrow">{featured.eyebrow || 'Featured initiative'}</p><h2>{featured.title}</h2><p>{featured.description}</p><InitiativeLink className="society-button" href={featured.href}>Learn more <ArrowRight size={16} /></InitiativeLink></div>
-          {featured.image ? <img src={featured.image} alt="" loading="lazy" /> : <div className="initiative-image-placeholder"><span>PARIVARTAN<br />PRESENTS</span></div>}
-        </section>}
-
         {activities?.length > 0 && <section className="society-section">
           <SectionTitle eyebrow="Our work" title="What we do" description="Activities, workshops, and events from Parivartan Society." href="/activities" linkLabel="All activities" />
           <div className="society-card-grid">{activities.slice(0, 3).map((activity) => <article className="society-card" key={activity._id}>
@@ -308,14 +303,14 @@ function LeadershipSection({ board = [], ocMembers = [], websiteCreator }) {
   if (!hasTeamMembers && !websiteCreator) return null
   return <>
     {hasTeamMembers && <section className="leadership-section">
-      <div className="leadership-section-heading"><p className="society-eyebrow">Leadership & team</p><h2>Meet our people.</h2></div>
+      <div className="leadership-section-heading"><p className="society-eyebrow">Our people</p><h2>The People Behind Parivartan</h2><p>Meet the people, visionaries, and dedicated individuals working together to make every initiative possible.</p></div>
       {board.length > 0 && <div className="leadership-group">
-        <h3>Board Members</h3>
-        <div className="leadership-card-grid">{board.map((member, index) => <TeamMemberCard member={member} group="Board" key={member._id} index={index} />)}</div>
+        <h3>Board of Directors</h3>
+        <div className="leadership-card-grid">{board.map((member, index) => <TeamMemberCard member={member} group="Board of Directors" key={member._id} index={index} />)}</div>
       </div>}
       {ocMembers.length > 0 && <div className="leadership-group">
-        <h3>Organising Committee</h3>
-        <div className="leadership-card-grid">{ocMembers.map((member, index) => <TeamMemberCard member={member} group="Organising Committee" key={member._id} index={index} />)}</div>
+        <h3>Organizing Committee</h3>
+        <div className="leadership-card-grid">{ocMembers.map((member, index) => <TeamMemberCard member={member} group="Organizing Committee" key={member._id} index={index} />)}</div>
       </div>}
     </section>}
     {websiteCreator && <section className="website-creator-recognition">
@@ -328,15 +323,23 @@ function LeadershipSection({ board = [], ocMembers = [], websiteCreator }) {
 function TeamMemberCard({ member, group, index }) {
   const designation = member.designation || member.position
   const initials = member.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2)
-  return <article className="leadership-card" style={{ '--member-index': index }}>
+  const socialLinks = Object.entries(member.socialLinks || {})
+    .filter(([platform, url]) => ['linkedin', 'facebook', 'instagram'].includes(platform) && safeExternalHref(url))
+  const socialLabels = { linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram' }
+  return <article className={`leadership-card${member.isWebsiteCreator ? ' is-website-creator' : ''}`} style={{ '--member-index': index }}>
     <div className="leadership-card-photo">
       {member.photo ? <img src={member.photo} alt={member.name} loading="lazy" /> : <span aria-hidden="true">{initials}</span>}
       <span className="leadership-card-group">{group}</span>
+      {member.isWebsiteCreator && <span className="leadership-creator-badge"><Code2 size={13} />Website Creator</span>}
     </div>
     <div className="leadership-card-copy">
       <h4>{member.name}</h4>
       {designation && <p className="leadership-designation">{designation}</p>}
+      {member.department && <p className="leadership-department">{member.department}</p>}
       {member.phone && <a className="leadership-phone" href={`tel:${member.phone}`}><Phone size={14} />{member.phone}</a>}
+      {socialLinks.length > 0 && <nav className="leadership-social-links" aria-label={`${member.name} social profiles`}>
+        {socialLinks.map(([platform, url]) => <a href={safeExternalHref(url)} key={platform} target="_blank" rel="noreferrer">{socialLabels[platform]}<ArrowUpRight size={12} /></a>)}
+      </nav>}
     </div>
   </article>
 }
