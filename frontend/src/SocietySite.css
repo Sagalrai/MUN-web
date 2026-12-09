@@ -221,6 +221,7 @@
 .society-admin-page .report-form input, .society-admin-page .report-form textarea, .society-admin-page .report-form select { width: 100%; padding: 10px; border: 1px solid var(--line); color: var(--ink); background: #fffdf8; font: 12px 'DM Sans', sans-serif; }
 .society-admin-page .report-form input[type="checkbox"] { width: auto; }
 .society-admin-preview { display: block; max-width: min(220px, 100%); max-height: 120px; margin-bottom: 7px; object-fit: contain; object-position: left; }
+.society-upload-selected { display: block; margin-top: 5px; color: #356c50; }
 .society-admin-page .check-row { display: flex; align-items: center; gap: 8px; }
 
 @media (max-width: 1100px) {

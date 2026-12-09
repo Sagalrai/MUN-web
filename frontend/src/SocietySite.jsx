@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Route, Routes, useParams } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, CalendarDays, Mail, MapPin, Phone, Sparkles, Users } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CalendarDays, Mail, MapPin, Phone, Users } from 'lucide-react'
 import { api } from './api'
 import './SocietySite.css'
 
@@ -43,7 +43,7 @@ function SiteFrame({ profile = emptySociety.profile, children }) {
     <header className="society-nav">
       <Link to="/" className="society-brand">
         {contentProfile.logo && <img src={contentProfile.logo} alt="" />}
-        <span><strong>{contentProfile.name || 'Parivartan Society'}</strong><small>Ideas into action</small></span>
+        <span><strong>{contentProfile.name || 'Parivartan Society'}</strong><small>Student-led society</small></span>
       </Link>
       <nav aria-label="Main navigation">
         <Link to="/">Home</Link><Link to="/about">About</Link><Link to="/activities">Our work</Link>
@@ -55,7 +55,7 @@ function SiteFrame({ profile = emptySociety.profile, children }) {
     </header>
     {children}
     <footer className="society-footer">
-      <div><strong>{contentProfile.name || 'Parivartan Society'}</strong><p>{contentProfile.tagline || 'Building a more informed, thoughtful, and connected community.'}</p></div>
+      <div><strong>{contentProfile.name || 'Parivartan Society'}</strong></div>
       <div className="society-footer-links"><Link to="/about">About</Link><Link to="/activities">Activities</Link><Link to="/events">Events</Link><Link to="/mun">Parivartan MUN</Link></div>
       {(contentProfile.contact?.email || contentProfile.contact?.phone || website || socialLinks.length > 0) && <div className="society-footer-contact">{contentProfile.contact?.email && <a href={`mailto:${contentProfile.contact.email}`}>{contentProfile.contact.email}</a>}{contentProfile.contact?.phone && <a href={`tel:${contentProfile.contact.phone}`}>{contentProfile.contact.phone}</a>}{website && <a href={website} target="_blank" rel="noreferrer">Website</a>}{socialLinks.map(([name, url]) => <a href={safeExternalHref(url)} key={name} target="_blank" rel="noreferrer">{name}</a>)}</div>}
     </footer>
@@ -95,16 +95,16 @@ function SocietyHome() {
         <section className="society-home-hero">
           <div className="society-home-inner">
             <div className="society-home-copy">
-              <p className="society-home-kicker"><span />{profile.shortName || 'Parivartan'} · A community for change</p>
-              <h1>Ideas into action.<br /><span>People into possibility.</span></h1>
-              <p className="society-home-intro">{profile.introduction || profile.tagline || 'A student-led community building spaces for curiosity, leadership, and meaningful change.'}</p>
+              <p className="society-home-kicker"><span />{profile.shortName || 'Parivartan'} · Student-led society</p>
+              <h1>Meet the people behind<br /><span>Parivartan Society.</span></h1>
+              <p className="society-home-intro">{profile.introduction || 'We bring students together through Model UN, events, and community projects.'}</p>
               <div className="society-home-actions">
                 <Link className="society-home-primary" to="/activities">Explore our work <ArrowRight size={17} /></Link>
                 <Link className="society-home-secondary" to="/about">Our story <ArrowUpRight size={16} /></Link>
               </div>
               <div className="society-home-highlights">
-                <div><span className="society-highlight-icon"><Users size={19} /></span><span><strong>{board?.length || 'Our'}</strong><small>{board?.length ? 'people on our board' : 'people, working together'}</small></span></div>
-                <div><span className="society-highlight-icon"><Sparkles size={18} /></span><span><strong>{initiatives?.length || 'Many'}</strong><small>{initiatives?.length ? 'featured initiatives' : 'ideas worth acting on'}</small></span></div>
+                <div><span className="society-highlight-icon"><Users size={19} /></span><span><strong>{board?.length ?? 0}</strong><small>board members</small></span></div>
+                <div><span className="society-highlight-icon"><CalendarDays size={18} /></span><span><strong>{initiatives?.length ?? 0}</strong><small>featured initiatives</small></span></div>
               </div>
             </div>
             <div className="society-home-collage" aria-label="Parivartan Society community highlights">
@@ -114,35 +114,35 @@ function SocietyHome() {
                   : heroPhoto
                     ? <img src={heroPhoto} alt={heroPhotoAlt} />
                   : <div className="society-home-photo-placeholder"><span>PARIVARTAN<br />SOCIETY</span></div>}
-                <div className="society-home-photo-caption"><span>{featured?.eyebrow || 'Parivartan Society'}</span><strong>{featured?.title || 'A place to learn, lead, and make a difference.'}</strong></div>
+                <div className="society-home-photo-caption"><span>{featured?.eyebrow || 'Parivartan Society'}</span><strong>{featured?.title || 'Events and projects from our community.'}</strong></div>
               </article>
               <article className="society-home-people-card">
                 <div className="society-home-avatars">
                   {boardPhotos.length ? boardPhotos.map((member) => <img src={member.photo} alt="" key={member._id} />) : board?.slice(0, 5).map((member) => <span key={member._id}>{member.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2)}</span>)}
                 </div>
-                <strong>{board?.length ? `${board.length} voices` : 'People-powered'}</strong>
-                <span>Different perspectives. A shared purpose.</span>
+                <strong>{board?.length ?? 0}</strong>
+                <span>Current board members</span>
               </article>
-              <article className="society-home-purpose-card"><span className="society-purpose-icon"><Sparkles size={20} /></span><strong>Curiosity to contribution</strong><span>We create room for ideas to grow into action.</span></article>
+              <article className="society-home-purpose-card"><span className="society-purpose-icon"><CalendarDays size={20} /></span><strong>What we do</strong><span>Model UN, events, and student projects.</span></article>
               <div className="society-home-thumbnails">
-                {thumbnails.length ? thumbnails.map((item) => <img src={item.image} alt={item.caption || item.eventName || 'Parivartan Society moment'} key={item._id} />) : <div className="society-home-thumbnail-note">Learn together <span>·</span> Lead with purpose <span>·</span> Build community</div>}
+                {thumbnails.length ? thumbnails.map((item) => <img src={item.image} alt={item.caption || item.eventName || 'Parivartan Society event'} key={item._id} />) : <div className="society-home-thumbnail-note">Events <span>·</span> Conferences <span>·</span> Community projects</div>}
               </div>
             </div>
           </div>
         </section>
 
         <section className="society-intro">
-          <div><p className="society-eyebrow">Who we are</p><h2>Young people, taking ideas seriously.</h2></div>
-          <div><p>{profile.introduction || 'Parivartan Society brings young people together to learn, lead, and contribute to the communities around them.'}</p><Link className="society-text-link" to="/about">Meet Parivartan <ArrowRight size={16} /></Link></div>
+          <div><p className="society-eyebrow">Who we are</p><h2>About Parivartan Society.</h2></div>
+          <div><p>{profile.introduction || 'We bring students together through Model UN, events, and community projects.'}</p><Link className="society-text-link" to="/about">About us <ArrowRight size={16} /></Link></div>
         </section>
 
         {featured && <section className="initiative-feature">
-          <div className="initiative-copy"><p className="society-eyebrow">{featured.eyebrow || 'Parivartan presents'}</p><h2>{featured.title}</h2><p>{featured.description}</p><InitiativeLink className="society-button" href={featured.href}>Explore initiative <ArrowRight size={16} /></InitiativeLink></div>
+          <div className="initiative-copy"><p className="society-eyebrow">{featured.eyebrow || 'Featured initiative'}</p><h2>{featured.title}</h2><p>{featured.description}</p><InitiativeLink className="society-button" href={featured.href}>Learn more <ArrowRight size={16} /></InitiativeLink></div>
           {featured.image ? <img src={featured.image} alt="" loading="lazy" /> : <div className="initiative-image-placeholder"><span>PARIVARTAN<br />PRESENTS</span></div>}
         </section>}
 
         {activities?.length > 0 && <section className="society-section">
-          <SectionTitle eyebrow="Our work" title="What we do" description="Projects and experiences that bring our purpose to life." href="/activities" linkLabel="All activities" />
+          <SectionTitle eyebrow="Our work" title="What we do" description="Activities, workshops, and events from Parivartan Society." href="/activities" linkLabel="All activities" />
           <div className="society-card-grid">{activities.slice(0, 3).map((activity) => <article className="society-card" key={activity._id}>
             <Link to={`/activities/${activity.slug}`} className="society-card-image">{activity.coverImage && <img src={activity.coverImage} alt="" loading="lazy" />}</Link>
             <p className="society-eyebrow">{activity.category || 'Activity'}</p><h3><Link to={`/activities/${activity.slug}`}>{activity.title}</Link></h3><p>{activity.excerpt}</p>
@@ -150,17 +150,17 @@ function SocietyHome() {
         </section>}
 
         {history?.length > 0 && <section className="society-history-strip">
-          <div><p className="society-eyebrow">Our story so far</p><h2>Built one meaningful moment at a time.</h2><Link className="society-text-link" to="/history">Explore our history <ArrowRight size={16} /></Link></div>
+          <div><p className="society-eyebrow">Our story</p><h2>Parivartan Society through the years.</h2><Link className="society-text-link" to="/history">View our history <ArrowRight size={16} /></Link></div>
           <div className="society-milestone-list">{history.slice(0, 3).map((item) => <article key={item._id}><time>{formatDate(item.date, { year: 'numeric' })}</time><div><h3>{item.title}</h3><p>{item.description}</p></div></article>)}</div>
         </section>}
 
         {board?.length > 0 && <section className="society-section society-team-preview">
-          <SectionTitle eyebrow="The people" title="A society is its people." href="/team" linkLabel="Meet the board" />
+          <SectionTitle eyebrow="The people" title="Meet the board." href="/team" linkLabel="Meet the board" />
           <div className="board-preview-grid">{board.slice(0, 4).map((member) => <BoardCard member={member} key={member._id} />)}</div>
         </section>}
 
         {gallery?.length > 0 && <section className="society-gallery-preview">
-          <SectionTitle eyebrow="In good company" title="Moments from our community." href="/gallery" linkLabel="View gallery" />
+          <SectionTitle eyebrow="Gallery" title="Parivartan Society events." href="/gallery" linkLabel="View gallery" />
           <GalleryGrid items={gallery.slice(0, 4)} />
         </section>}
       </main>

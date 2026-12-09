@@ -179,7 +179,15 @@ function EditorField({ label, type, required, choices, value, onChange }) {
 }
 
 function AssetPicker({ label, current, onChange, multiple = false }) {
-  return <label>{label}{current && !multiple && <img className="society-admin-preview" src={current} alt="" />}<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple={multiple} onChange={(event) => { onChange(multiple ? [...event.target.files] : event.target.files[0] || null); event.target.value = '' }} /></label>
+  const [selected, setSelected] = useState(null)
+  const [preview, setPreview] = useState('')
+  useEffect(() => {
+    if (!selected || multiple) { setPreview(''); return }
+    const url = URL.createObjectURL(selected)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [selected, multiple])
+  return <label>{label}{(preview || current) && !multiple && <img className="society-admin-preview" src={preview || current} alt="Selected image preview" />}<input type="file" accept="image/jpeg,image/png,image/webp" multiple={multiple} onChange={(event) => { const files = [...event.target.files]; const file = multiple ? files : files[0] || null; setSelected(multiple ? null : file); onChange(file); event.target.value = '' }} />{selected && <small className="society-upload-selected">Selected: {selected.name}</small>}</label>
 }
 
 function SocietyManagementPage({ notify }) {
