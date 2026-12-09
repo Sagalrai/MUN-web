@@ -13,6 +13,7 @@ const emptySociety = {
   activities: [],
   gallery: [],
   initiatives: [],
+  upcomingConference: null,
   pastConferences: [],
 }
 
@@ -84,7 +85,7 @@ function InitiativeLink({ href, children, className }) {
 
 function SocietyHome() {
   const { data, error, loading } = useResource('/society')
-  const { profile, board, ocMembers, websiteCreator, history, activities, gallery, initiatives } = data || emptySociety
+  const { profile, board, ocMembers, websiteCreator, history, activities, gallery, initiatives, upcomingConference } = data || emptySociety
   const featured = initiatives?.[0]
   const heroPhoto = profile.homePhoto1 || profile.heroImage || featured?.image || gallery?.find((item) => item.image)?.image || activities?.find((item) => item.coverImage)?.coverImage || ''
   const heroPhotoAlt = profile.homePhoto1 || profile.heroImage ? profile.name : gallery?.find((item) => item.image)?.caption || featured?.title || 'Parivartan Society community'
@@ -135,6 +136,14 @@ function SocietyHome() {
           <div><p className="society-eyebrow">Who we are</p><h2>About Parivartan Society.</h2></div>
           <div><p>{profile.introduction || 'We bring students together through Model UN, events, and community projects.'}</p><Link className="society-text-link" to="/about">About us <ArrowRight size={16} /></Link></div>
         </section>
+
+        {upcomingConference && <section className="mun-upcoming-wrap"><article className="mun-upcoming-card">
+          {upcomingConference.coverImage && <img className="mun-upcoming-image" src={upcomingConference.coverImage} alt="" loading="lazy" />}
+          <div className="mun-upcoming-copy"><p className="mun-upcoming-badge"><span />{upcomingConference.registrationOpen ? 'Registration open' : 'Coming soon'}</p><p className="society-eyebrow">Parivartan Model United Nations · {upcomingConference.year}</p><h2>{upcomingConference.name}</h2><p>{upcomingConference.tagline || upcomingConference.description || 'Join students for debate, diplomacy, and a weekend of new ideas.'}</p>
+            <div className="mun-upcoming-facts">{upcomingConference.startDate && <span><CalendarDays size={15} />{formatDate(upcomingConference.startDate)}{upcomingConference.endDate && ` – ${formatDate(upcomingConference.endDate)}`}</span>}{upcomingConference.venue && <span><MapPin size={15} />{upcomingConference.venue}</span>}</div>
+          </div>
+          <Link className="mun-upcoming-cta" to={upcomingConference.registrationOpen ? `/register?conferenceId=${encodeURIComponent(upcomingConference._id)}` : `/mun/${encodeURIComponent(upcomingConference.slug)}`}>{upcomingConference.registrationOpen ? 'Register as a delegate' : 'Conference details'}<ArrowRight size={16} /></Link>
+        </article></section>}
 
         {featured && <section className="initiative-feature">
           <div className="initiative-copy"><p className="society-eyebrow">{featured.eyebrow || 'Featured initiative'}</p><h2>{featured.title}</h2><p>{featured.description}</p><InitiativeLink className="society-button" href={featured.href}>Learn more <ArrowRight size={16} /></InitiativeLink></div>

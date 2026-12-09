@@ -100,7 +100,7 @@ const validateInitiative = async (data) => {
 };
 
 export const getPublicSociety = async (req, res) => {
-  const [profile, board, ocMembers, websiteCreator, history, activities, gallery, initiatives, activeConference, pastConferences] = await Promise.all([
+  const [profile, board, ocMembers, websiteCreator, history, activities, gallery, initiatives, activeConference, upcomingConference, pastConferences] = await Promise.all([
     SocietyProfile.findOne({ key: 'parivartan' }).select(publicProfileFields).lean(),
     BoardMember.find({
       published: true,
@@ -114,6 +114,7 @@ export const getPublicSociety = async (req, res) => {
     GalleryItem.find({ published: true }).sort({ order: 1, date: -1 }).limit(12).select('image caption category eventName date order').lean(),
     FeaturedInitiative.find({ published: true }).sort({ order: 1, createdAt: 1 }).select('eyebrow title description image targetType targetSlug targetUrl order').lean(),
     Conference.findOne({ status: 'active' }).sort({ year: -1, edition: -1 }).select(publicConferenceFields).lean(),
+    Conference.findOne({ status: 'upcoming' }).sort({ startDate: 1, year: -1, edition: -1 }).select(publicConferenceFields).lean(),
     Conference.find({ status: { $in: ['completed', 'archived'] } }).sort({ year: -1, edition: -1 }).select('name shortName slug year edition tagline startDate venue coverImage').lean(),
   ]);
   const resolvedInitiatives = await Promise.all(initiatives.map(async (initiative) => {
@@ -159,6 +160,7 @@ export const getPublicSociety = async (req, res) => {
     activities,
     gallery,
     initiatives: resolvedInitiatives,
+    upcomingConference,
     pastConferences,
   });
 };
