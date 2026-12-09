@@ -7,8 +7,9 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "seed": "node src/seed.js",
+    "migrate:conference": "node src/migrateConference.js",
     "admin:upsert": "node src/upsertAdmin.js",
-    "test": "npm run check",
+    "test": "npm run check && node --test",
     "check": "node --check src/server.js && node --check src/seed.js && node --check src/upsertAdmin.js && node --check src/services/adminProvisioning.js"
   },
   "keywords": [],

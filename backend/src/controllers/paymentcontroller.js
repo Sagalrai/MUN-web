@@ -4,13 +4,24 @@ import Payment from '../models/Payment.js';
 import Delegate from '../models/delegate.js';
 import { uploadImageBuffer } from '../services/cloudinary.js';
 
-const registrationFee = Number(process.env.REGISTRATION_FEE || 2999);
 const ownsRegistration = (req, registrationId) => req.registrationAccess?.registrationId === String(registrationId);
+const registrationAccessQuery = (req, registrationId) => ({
+  _id: registrationId,
+  ...(req.registrationAccess?.conferenceId ? { conferenceId: req.registrationAccess.conferenceId } : {}),
+});
 
 const createDelegateIfNeeded = async (registration) => {
-  const existing = await Delegate.findOne({ email: registration.email });
+  const existing = await Delegate.findOne({ email: registration.email, conferenceId: registration.conferenceId });
   if (existing) return existing;
-  return new Delegate({ name: registration.name, email: registration.email, phone: registration.phone, school: registration.school, committee: 'TBD', country: 'TBD' }).save();
+  return new Delegate({
+    conferenceId: registration.conferenceId,
+    name: registration.name,
+    email: registration.email,
+    phone: registration.phone,
+    school: registration.school,
+    committee: 'TBD',
+    country: 'TBD',
+  }).save();
 };
 
 export const initiatePayment = async (req, res) => {
@@ -19,14 +30,14 @@ export const initiatePayment = async (req, res) => {
     if (!registrationId || !['manual', 'esewa'].includes(method)) return res.status(400).json({ message: 'A valid registration and payment method are required' });
     if (!ownsRegistration(req, registrationId)) return res.status(403).json({ message: 'You do not have access to this registration' });
 
-    const registration = await Registration.findById(registrationId);
+    const registration = await Registration.findOne(registrationAccessQuery(req, registrationId));
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
     if (registration.status !== 'pending') return res.status(409).json({ message: 'This registration already has a payment submission' });
 
     if (method === 'manual') {
       registration.paymentMethod = 'manual';
       await registration.save();
-      return res.json({ success: true, amount: registrationFee, message: 'Upload your payment proof to submit it for review.' });
+      return res.json({ success: true, amount: registration.registrationFee, message: 'Upload your payment proof to submit it for review.' });
     }
 
     const productCode = process.env.ESEWA_PRODUCT_CODE;
@@ -34,13 +45,13 @@ export const initiatePayment = async (req, res) => {
     if (!productCode || !secretKey) return res.status(503).json({ message: 'eSewa payment is not configured yet. Use manual payment or contact the conference team.' });
 
     const transactionUuid = `MUN-${registrationId}-${crypto.randomUUID()}`;
-    const amount = registrationFee.toFixed(2);
+    const amount = Number(registration.registrationFee).toFixed(2);
     const signedFieldNames = 'total_amount,transaction_uuid,product_code';
     const signature = crypto.createHmac('sha256', secretKey)
       .update(`total_amount=${amount},transaction_uuid=${transactionUuid},product_code=${productCode}`)
       .digest('base64');
 
-    const payment = await new Payment({ registrationId, transactionId: transactionUuid, amount: registrationFee, status: 'pending', gateway: 'esewa' }).save();
+    const payment = await new Payment({ conferenceId: registration.conferenceId, registrationId, transactionId: transactionUuid, amount: registration.registrationFee, status: 'pending', gateway: 'esewa' }).save();
     registration.paymentMethod = 'esewa';
     registration.paymentId = payment._id;
     await registration.save();
@@ -48,7 +59,7 @@ export const initiatePayment = async (req, res) => {
     const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].replace(/\/+$/, '');
     res.json({
       success: true,
-      amount: registrationFee,
+      amount: registration.registrationFee,
       transactionUuid,
       form: {
         action: process.env.ESEWA_PAYMENT_URL || 'https://rc.esewa.com.np/api/epay/main/v2/form',
@@ -80,10 +91,15 @@ export const verifyPayment = async (req, res) => {
     if (!registrationId || !transactionUuid) return res.status(400).json({ message: 'Registration and transaction references are required' });
     if (!ownsRegistration(req, registrationId)) return res.status(403).json({ message: 'You do not have access to this registration' });
 
-    const registration = await Registration.findById(registrationId);
+    const registration = await Registration.findOne(registrationAccessQuery(req, registrationId));
     if (!registration?.paymentId) return res.status(404).json({ message: 'Payment record not found' });
-    const payment = await Payment.findById(registration.paymentId);
-    if (!payment || payment.transactionId !== transactionUuid) return res.status(404).json({ message: 'Payment transaction not found' });
+    const payment = await Payment.findOne({
+      _id: registration.paymentId,
+      registrationId: registration._id,
+      conferenceId: registration.conferenceId,
+      transactionId: transactionUuid,
+    });
+    if (!payment) return res.status(404).json({ message: 'Payment transaction not found' });
     if (payment.gateway !== 'esewa') return res.status(400).json({ message: 'This payment is not an eSewa transaction' });
 
     const productCode = process.env.ESEWA_PRODUCT_CODE;
@@ -125,11 +141,12 @@ export const verifyPayment = async (req, res) => {
 export const getPaymentStatus = async (req, res) => {
   try {
     if (!ownsRegistration(req, req.params.registrationId)) return res.status(403).json({ message: 'You do not have access to this registration' });
-    const registration = await Registration.findById(req.params.registrationId).select('name email status paymentMethod paymentId');
+    const registration = await Registration.findOne(registrationAccessQuery(req, req.params.registrationId))
+      .select('name email status paymentMethod paymentId conferenceId');
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
     let delegateId = null;
     if (registration.status === 'verified') {
-      const delegate = await Delegate.findOne({ email: registration.email }).select('delegateId');
+      const delegate = await Delegate.findOne({ email: registration.email, conferenceId: registration.conferenceId }).select('delegateId');
       delegateId = delegate?.delegateId || null;
     }
     res.json({ status: registration.status, paymentMethod: registration.paymentMethod, delegateId, name: registration.name });
@@ -146,7 +163,7 @@ export const uploadPaymentProof = async (req, res) => {
     if (paymentReference.length > 100) return res.status(400).json({ message: 'Transaction reference must be 100 characters or fewer' });
     if (!ownsRegistration(req, registrationId)) return res.status(403).json({ message: 'You do not have access to this registration' });
 
-    const registration = await Registration.findById(registrationId);
+    const registration = await Registration.findOne(registrationAccessQuery(req, registrationId));
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
     if (registration.status !== 'pending' || registration.paymentId) return res.status(409).json({ message: 'A payment has already been submitted for this registration' });
 
@@ -156,7 +173,7 @@ export const uploadPaymentProof = async (req, res) => {
     const uploaded = cloudinaryConfigured
       ? await uploadImageBuffer(req.file.buffer, { folder: 'qrmun/payment-proofs' })
       : null;
-    const payment = await new Payment({ registrationId, transactionId: paymentReference, amount: registrationFee, status: 'pending', gateway: 'manual' }).save();
+    const payment = await new Payment({ conferenceId: registration.conferenceId, registrationId, transactionId: paymentReference, amount: registration.registrationFee, status: 'pending', gateway: 'manual' }).save();
     if (uploaded) {
       registration.paymentProof = uploaded.secure_url;
       registration.paymentProofPublicId = uploaded.public_id;
@@ -182,7 +199,7 @@ export const uploadPaymentProof = async (req, res) => {
 
 export const getManualPaymentProof = async (req, res) => {
   try {
-    const registration = await Registration.findById(req.params.registrationId)
+    const registration = await Registration.findOne({ _id: req.params.registrationId, conferenceId: req.conference._id })
       .select('+paymentProofData paymentProof paymentProofContentType');
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
     if (registration.paymentProof) return res.redirect(registration.paymentProof);
@@ -200,11 +217,12 @@ export const getManualPaymentProof = async (req, res) => {
 
 export const listManualPaymentSubmissions = async (req, res) => {
   try {
-    const payments = await Payment.find({ gateway: 'manual', status: 'pending' })
+    const payments = await Payment.find({ conferenceId: req.conference._id, gateway: 'manual', status: 'pending' })
       .sort({ createdAt: -1 })
       .limit(100)
       .populate({
         path: 'registrationId',
+        match: { conferenceId: req.conference._id },
         select: 'name email phone school age grade status paymentProof createdAt',
       })
       .select('transactionId amount status createdAt');
@@ -216,12 +234,12 @@ export const listManualPaymentSubmissions = async (req, res) => {
 
 export const confirmManualPayment = async (req, res) => {
   try {
-    const registration = await Registration.findById(req.params.registrationId);
+    const registration = await Registration.findOne({ _id: req.params.registrationId, conferenceId: req.conference._id });
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
     if (registration.status === 'verified') return res.status(409).json({ message: 'Payment is already verified' });
     if (registration.status !== 'paid' || !registration.paymentId) return res.status(400).json({ message: 'No submitted payment proof exists for this registration' });
 
-    const payment = await Payment.findById(registration.paymentId);
+    const payment = await Payment.findOne({ _id: registration.paymentId, registrationId: registration._id, conferenceId: req.conference._id });
     if (!payment) return res.status(400).json({ message: 'Payment record not found' });
     payment.status = 'success';
     await payment.save();
@@ -237,11 +255,11 @@ export const confirmManualPayment = async (req, res) => {
 
 export const rejectManualPayment = async (req, res) => {
   try {
-    const registration = await Registration.findById(req.params.registrationId);
+    const registration = await Registration.findOne({ _id: req.params.registrationId, conferenceId: req.conference._id });
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
     if (registration.status !== 'paid' || !registration.paymentId) return res.status(400).json({ message: 'No submitted payment proof exists for this registration' });
 
-    const payment = await Payment.findById(registration.paymentId);
+    const payment = await Payment.findOne({ _id: registration.paymentId, registrationId: registration._id, conferenceId: req.conference._id });
     if (payment) {
       payment.status = 'rejected';
       await payment.save();

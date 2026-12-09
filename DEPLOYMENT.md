@@ -1,10 +1,23 @@
 # QRMUN Deployment
 
-Deploy the frontend and backend as separate services.
+Deploy the backend and frontend as separate services. Use Node.js 20 or newer and a MongoDB database.
+
+## Existing database migration
+
+For an existing QRMUN installation, back up MongoDB and pause API writes before deploying the new backend. From the backend service shell, run:
+
+```text
+npm install
+npm run migrate:conference
+```
+
+The repeatable migration creates the initial Parivartan MUN 2026 conference if it does not exist and adds missing conference references to existing delegates, registrations, payments, volunteers, OCs, expenses, and orientation reports. Payment references are taken from their registrations. It does not reset or delete records. Global unique email indexes are replaced with conference-scoped unique indexes; delegate IDs and payment transaction IDs remain unchanged.
+
+The migration prints records with dangling/mismatched conference references for manual review and exits with status `2` after reporting them. Preserve that output (for example, redirect it to a deployment log), resolve the listed records, and rerun the migration. It is idempotent. Validate the existing 2026 dashboard, IDs, payments, and QR checks before reopening writes.
+
+Do not run a collection reset or destructive seed operation against production. `npm run seed` and `npm run admin:upsert` only create/update the configured admin account and do not clear conference data.
 
 ## Backend
-
-Use Node.js 20 or newer.
 
 Build/start commands:
 
@@ -27,15 +40,19 @@ ADMIN_BOOTSTRAP_ON_START=false
 CLOUDINARY_CLOUD_NAME=your-cloud-name
 CLOUDINARY_API_KEY=your-api-key
 CLOUDINARY_API_SECRET=your-api-secret
+ESEWA_PRODUCT_CODE=your-product-code
+ESEWA_SECRET_KEY=your-esewa-secret
+ESEWA_PAYMENT_URL=https://rc.esewa.com.np/api/epay/main/v2/form
+ESEWA_VERIFY_URL=https://rc.esewa.com.np/api/epay/transaction/status/
 ```
 
-Set `FRONTEND_URL` to the exact deployed frontend origin. Multiple origins can be comma-separated.
+`REGISTRATION_FEE` is no longer used: fees are configured per conference and snapshotted on each registration. Existing records receive the initial 2026 fee during migration.
 
-Admin credentials are backend-only settings. Configure them on the backend host (for example, Render), never in Vercel's `VITE_*` variables. To create or update only the admin account without touching delegate, volunteer, or other records, run `npm run admin:upsert` in the backend service shell after setting `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD`.
+Set `FRONTEND_URL` to the exact deployed frontend origin. Multiple origins can be comma-separated. Admin credentials are backend-only settings; never put them in Vercel `VITE_*` variables.
 
-Alternatively, set `ADMIN_BOOTSTRAP_ON_START=true` on the backend service and deploy/restart it. The server will update the admin account from those environment variables before accepting requests. **This reapplies the configured password on every backend restart.** After the first successful startup, set the flag back to `false` and redeploy/restart unless repeated synchronization is specifically desired. If the flag is enabled but the admin credentials are missing or invalid, startup fails instead of silently skipping the update.
+To create or update only the admin account, run `npm run admin:upsert` in the backend shell. Alternatively, set `ADMIN_BOOTSTRAP_ON_START=true`; the server will synchronize the configured account before accepting requests. **This reapplies the configured password on every backend restart.** After one successful startup, set the flag back to `false` unless repeated synchronization is specifically wanted. Missing credentials cause startup failure when this flag is enabled.
 
-Do not run `npm run seed` to change admin credentials: it is destructive for delegate and volunteer records.
+Run the first migration before accepting API traffic. If Cloudinary is not configured, public/default assets and manual payment-proof database storage remain available, but conference logo/cover/QR uploads will return a configuration error.
 
 Health check:
 
@@ -44,6 +61,17 @@ GET /api/health
 ```
 
 The backend binds to `0.0.0.0` and respects the platform-provided `PORT`.
+
+## Managing editions after deployment
+
+1. Sign in as an administrator and choose **Conferences**.
+2. Create an edition; enter dates, venue, eligibility, registration fee/deadline, committees, contact/social links, announcements, and theme.
+3. Upload the logo, cover image, and the payment QR for that edition. Cloudinary credentials are needed for uploads.
+4. Open registration when ready. The backend enforces the edition's status, open/closed flag, and deadline.
+5. Select **Make public** to activate the edition and update the public website. The previous active edition becomes upcoming.
+6. Use the dashboard header to switch the admin view between editions. Archive completed editions instead of deleting them; historical records and reports remain stored and accessible to administrators.
+
+OC access is bound to the conference on the OC account and is checked by the API on every conference-scoped request. OCs cannot switch to another edition using a modified frontend selection.
 
 ## Frontend
 
@@ -60,7 +88,7 @@ Build: npm install && npm run build
 Preview: npm run preview
 ```
 
-Deploy the generated `frontend/dist` directory to a static host. `vercel.json` and `public/_redirects` are included so BrowserRouter deep links resolve to `index.html`.
+Deploy the generated `frontend/dist` directory to a static host. `vercel.json` and `public/_redirects` are included so BrowserRouter deep links resolve to `index.html`. The public home page uses the active conference configuration returned by `GET /api/conferences/active`.
 
 ## Security
 
@@ -68,4 +96,5 @@ Deploy the generated `frontend/dist` directory to a static host. `vercel.json` a
 - Use a unique production `JWT_SECRET`.
 - Use a strong production admin password and rotate the development password.
 - Restrict the MongoDB Atlas network access list to trusted deployment services where possible.
-- Do not run `npm run seed` against production data unless clearing people records is intentional.
+- Only intended public conference information and delegate verification fields are exposed without authentication.
+- Do not manually clear collections to create a new conference edition.

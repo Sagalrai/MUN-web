@@ -17,6 +17,8 @@ import publicRoutes from './routes/publicRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import importRoutes from './routes/importRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
+import conferenceRoutes from './routes/conferenceRoutes.js';
+import { requireConference } from './middleware/conference.js';
 
 dotenv.config();
 
@@ -64,15 +66,16 @@ const authLimiter = rateLimit({
 
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth', authRoutes);
+app.use('/api/conferences', conferenceRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/registration', registrationRoutes);
 app.use('/api/payment', paymentRoutes);
-app.use('/api/delegates', requireAuth, requireAdmin, delegateRoutes);
-app.use('/api/ocs', requireAuth, requireAdmin, ocRoutes);
-app.use('/api/volunteers', requireAuth, requireAdmin, volunteerRoutes);
-app.use('/api/dashboard', requireAuth, requireAdmin, dashboardRoutes);
-app.use('/api/import', requireAuth, requireAdmin, importRoutes);
-app.use('/api/reports', requireAuth, reportRoutes);
+app.use('/api/delegates', requireAuth, requireAdmin, requireConference, delegateRoutes);
+app.use('/api/ocs', requireAuth, requireAdmin, requireConference, ocRoutes);
+app.use('/api/volunteers', requireAuth, requireAdmin, requireConference, volunteerRoutes);
+app.use('/api/dashboard', requireAuth, requireAdmin, requireConference, dashboardRoutes);
+app.use('/api/import', requireAuth, requireAdmin, requireConference, importRoutes);
+app.use('/api/reports', requireAuth, requireConference, reportRoutes);
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({

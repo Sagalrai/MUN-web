@@ -3,6 +3,7 @@ import Counter from './Counter.js';
 
 const ocSchema = new mongoose.Schema(
   {
+    conferenceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conference', required: true, index: true },
     ocId: { type: String, unique: true },
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, trim: true },

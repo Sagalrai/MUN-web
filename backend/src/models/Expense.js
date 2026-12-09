@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 const expenseSchema = new mongoose.Schema({
+  conferenceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conference', required: true, index: true },
   submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Volunteer', required: true },
   reportDate: { type: Date, index: true },
   item: { type: String, required: true, trim: true },
@@ -13,5 +14,7 @@ const expenseSchema = new mongoose.Schema({
   receiptPublicId: { type: String },
   receiptMimeType: { type: String, required: true }
 }, { timestamps: true });
+
+expenseSchema.index({ conferenceId: 1, reportDate: -1 });
 
 export default mongoose.model('Expense', expenseSchema);

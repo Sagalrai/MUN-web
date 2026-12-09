@@ -33,7 +33,7 @@ export const confirmImport = async (req, res) => {
     if (!fields[type] || !Array.isArray(rows) || !rows.length) return res.status(400).json({ message: 'A valid import type and rows are required' });
     const cleanRows = rows.map((row) => Object.fromEntries(fields[type].map((field) => [field, String(row[field] || '').trim()])));
     const Model = type === 'delegates' ? Delegate : Volunteer;
-    const inserted = await Promise.all(cleanRows.map((row) => Model.create(row)));
+    const inserted = await Promise.all(cleanRows.map((row) => Model.create({ ...row, conferenceId: req.conference._id })));
     res.status(201).json({ imported: inserted.length });
   } catch (error) {
     res.status(400).json({ message: error.message });

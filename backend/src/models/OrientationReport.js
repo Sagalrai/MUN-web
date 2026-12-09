@@ -6,6 +6,7 @@ const attendanceSchema = new mongoose.Schema({
 }, { _id: false });
 
 const orientationReportSchema = new mongoose.Schema({
+  conferenceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conference', required: true, index: true },
   event: { type: String, required: true, trim: true },
   orientationDate: { type: Date, required: true },
   reportDate: { type: Date, index: true },
@@ -18,5 +19,7 @@ const orientationReportSchema = new mongoose.Schema({
   actualAttendance: [attendanceSchema],
   finalizedAt: Date
 }, { timestamps: true });
+
+orientationReportSchema.index({ conferenceId: 1, createdAt: -1 });
 
 export default mongoose.model('OrientationReport', orientationReportSchema);

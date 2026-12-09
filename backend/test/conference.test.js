@@ -1,0 +1,293 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import mongoose from 'mongoose';
+import Conference from '../src/models/Conference.js';
+import { conferenceFilter, requireConference } from '../src/middleware/conference.js';
+import { requireAdmin } from '../src/middleware/auth.js';
+import { isConferenceRegistrationOpen } from '../src/services/registrationPolicy.js';
+import Registration from '../src/models/Registration.js';
+import Delegate from '../src/models/delegate.js';
+import Payment from '../src/models/Payment.js';
+import { createRegistration } from '../src/controllers/registrationController.js';
+import { getPublicDelegateInConference } from '../src/controllers/delegateController.js';
+import { initiatePayment, uploadPaymentProof, verifyPayment } from '../src/controllers/paymentcontroller.js';
+
+const firstConferenceId = new mongoose.Types.ObjectId();
+const secondConferenceId = new mongoose.Types.ObjectId();
+const documents = new Map([
+  [String(firstConferenceId), { _id: firstConferenceId, status: 'active' }],
+  [String(secondConferenceId), { _id: secondConferenceId, status: 'upcoming' }],
+]);
+
+const invokeScope = async ({ conferenceId, admin, headerId } = {}) => {
+  const originalFindById = Conference.findById;
+  Conference.findById = async (id) => documents.get(String(id)) || null;
+  const req = {
+    admin,
+    query: {},
+    body: conferenceId ? { conferenceId } : {},
+    get: (name) => name === 'x-conference-id' ? headerId : undefined,
+  };
+  const res = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  let nextCalled = false;
+  try {
+    await requireConference(req, res, (error) => {
+      if (error) throw error;
+      nextCalled = true;
+    });
+    return { req, res, nextCalled };
+  } finally {
+    Conference.findById = originalFindById;
+  }
+};
+
+test('admin conference selection scopes queries to the selected edition', async () => {
+  const { req, res, nextCalled } = await invokeScope({ headerId: String(secondConferenceId), admin: { adminId: 'admin' } });
+  assert.equal(nextCalled, true);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(conferenceFilter(req), { conferenceId: secondConferenceId });
+});
+
+test('OC cannot switch to another conference by changing the request header or body', async () => {
+  const { res, nextCalled } = await invokeScope({
+    conferenceId: String(secondConferenceId),
+    headerId: String(secondConferenceId),
+    admin: { userType: 'oc', conferenceId: String(firstConferenceId) },
+  });
+  assert.equal(nextCalled, false);
+  assert.equal(res.statusCode, 403);
+});
+
+test('OC credentials cannot access administrator-only conference management', () => {
+  const res = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  let nextCalled = false;
+  requireAdmin({ admin: { userType: 'oc', userId: 'oc-user' } }, res, () => { nextCalled = true; });
+  assert.equal(nextCalled, false);
+  assert.equal(res.statusCode, 403);
+});
+
+test('public registration conference selection ignores stale admin browser selection', async () => {
+  const { req, res, nextCalled } = await invokeScope({
+    conferenceId: String(secondConferenceId),
+    headerId: String(firstConferenceId),
+  });
+  assert.equal(nextCalled, true);
+  assert.equal(res.statusCode, 200);
+  assert.equal(String(req.conference._id), String(secondConferenceId));
+});
+
+test('registration availability respects conference state and inclusive deadline', () => {
+  const today = new Date('2026-12-09T12:00:00.000Z');
+  const conference = { status: 'active', registrationOpen: true, registrationDeadline: new Date('2026-12-09T00:00:00.000Z') };
+  assert.equal(isConferenceRegistrationOpen(conference, today), true);
+  assert.equal(isConferenceRegistrationOpen({ ...conference, registrationDeadline: new Date('2026-12-08T00:00:00.000Z') }, today), false);
+  assert.equal(isConferenceRegistrationOpen({ ...conference, status: 'completed' }, today), false);
+  assert.equal(isConferenceRegistrationOpen({ ...conference, registrationOpen: false }, today), false);
+});
+
+test('new registrations persist the selected conference and its fee snapshot', async () => {
+  const originalFindOne = Registration.findOne;
+  const originalSave = Registration.prototype.save;
+  const originalSecret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'conference-isolation-test-secret';
+  const persisted = [];
+  Registration.findOne = async () => null;
+  Registration.prototype.save = async function save() { persisted.push(this); return this; };
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  const baseBody = { name: 'Test Delegate', email: 'test@example.com', phone: '+9779812345678', school: 'Test School', age: 16, grade: '10' };
+  try {
+    await createRegistration({ body: baseBody, conference: { _id: firstConferenceId, registrationOpen: true, status: 'active', registrationFee: 2500 } }, response);
+    await createRegistration({ body: { ...baseBody, email: 'test2@example.com' }, conference: { _id: secondConferenceId, registrationOpen: true, status: 'active', registrationFee: 3200 } }, response);
+    assert.equal(persisted.length, 2);
+    assert.equal(String(persisted[0].conferenceId), String(firstConferenceId));
+    assert.equal(persisted[0].registrationFee, 2500);
+    assert.equal(String(persisted[1].conferenceId), String(secondConferenceId));
+    assert.equal(persisted[1].registrationFee, 3200);
+    assert.equal(response.statusCode, 201);
+  } finally {
+    Registration.findOne = originalFindOne;
+    Registration.prototype.save = originalSave;
+    if (originalSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = originalSecret;
+  }
+});
+
+test('manual payment proof creates a payment in the registration conference', async () => {
+  const originals = {
+    findOne: Registration.findOne,
+    registrationSave: Registration.prototype.save,
+    paymentSave: Payment.prototype.save,
+    cloudinary: ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'].map((key) => [key, process.env[key]]),
+  };
+  const registration = {
+    _id: new mongoose.Types.ObjectId(),
+    conferenceId: firstConferenceId,
+    status: 'pending',
+    paymentId: null,
+    registrationFee: 2500,
+    async save() {},
+  };
+  let savedPayment;
+  Registration.findOne = async (query) => {
+    assert.equal(String(query.conferenceId), String(firstConferenceId));
+    return registration;
+  };
+  Payment.prototype.save = async function save() { savedPayment = this; return this; };
+  for (const key of ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']) delete process.env[key];
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  try {
+    await uploadPaymentProof({
+      body: { registrationId: String(registration._id), transactionId: 'MANUAL-REF-01' },
+      file: { buffer: Buffer.from('proof'), mimetype: 'image/png' },
+      registrationAccess: { registrationId: String(registration._id), conferenceId: String(firstConferenceId) },
+    }, response);
+    assert.equal(response.statusCode, 201);
+    assert.equal(String(savedPayment.conferenceId), String(firstConferenceId));
+    assert.equal(String(savedPayment.registrationId), String(registration._id));
+    assert.equal(savedPayment.amount, 2500);
+    assert.equal(registration.status, 'paid');
+  } finally {
+    Registration.findOne = originals.findOne;
+    Registration.prototype.save = originals.registrationSave;
+    Payment.prototype.save = originals.paymentSave;
+    for (const [key, value] of originals.cloudinary) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('eSewa initiation and verification preserve registration conference ownership', async () => {
+  const keys = ['ESEWA_PRODUCT_CODE', 'ESEWA_SECRET_KEY', 'FRONTEND_URL'];
+  const originalEnv = keys.map((key) => [key, process.env[key]]);
+  const originalRegistrationFind = Registration.findOne;
+  const originalPaymentFind = Payment.findOne;
+  const originalPaymentSave = Payment.prototype.save;
+  const originalDelegateFind = Delegate.findOne;
+  const originalDelegateSave = Delegate.prototype.save;
+  const originalFetch = globalThis.fetch;
+  const registration = {
+    _id: new mongoose.Types.ObjectId(),
+    conferenceId: firstConferenceId,
+    registrationFee: 3100,
+    status: 'pending',
+    paymentId: null,
+    async save() {},
+  };
+  let payment;
+  Registration.findOne = async (query) => {
+    assert.equal(String(query.conferenceId), String(firstConferenceId));
+    return registration;
+  };
+  Payment.prototype.save = async function save() { payment = this; return this; };
+  Payment.findOne = async (query) => {
+    assert.equal(String(query.conferenceId), String(firstConferenceId));
+    assert.equal(String(query.registrationId), String(registration._id));
+    return payment;
+  };
+  Delegate.findOne = async () => null;
+  Delegate.prototype.save = async function save() { this.delegateId = 'DEL-TEST'; return this; };
+  process.env.ESEWA_PRODUCT_CODE = 'TEST-PRODUCT';
+  process.env.ESEWA_SECRET_KEY = 'test-secret';
+  process.env.FRONTEND_URL = 'https://mun.example';
+  globalThis.fetch = async () => ({
+    ok: true,
+    async json() {
+      return {
+        status: 'COMPLETE',
+        transaction_uuid: payment.transactionId,
+        product_code: 'TEST-PRODUCT',
+        total_amount: payment.amount,
+      };
+    },
+  });
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  const registrationAccess = { registrationId: String(registration._id), conferenceId: String(firstConferenceId) };
+  try {
+    await initiatePayment({ body: { registrationId: String(registration._id), method: 'esewa' }, registrationAccess }, response);
+    assert.equal(response.body.amount, 3100);
+    assert.equal(String(payment.conferenceId), String(firstConferenceId));
+    assert.equal(payment.gateway, 'esewa');
+    await verifyPayment({ body: { registrationId: String(registration._id), transactionUuid: payment.transactionId }, registrationAccess }, response);
+    assert.equal(response.body.status, 'verified');
+    assert.equal(registration.status, 'verified');
+    assert.equal(payment.status, 'success');
+  } finally {
+    Registration.findOne = originalRegistrationFind;
+    Payment.findOne = originalPaymentFind;
+    Payment.prototype.save = originalPaymentSave;
+    Delegate.findOne = originalDelegateFind;
+    Delegate.prototype.save = originalDelegateSave;
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of originalEnv) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('QR verification requires the delegate and requested conference to match', async () => {
+  const originalConferenceFind = Conference.findById;
+  const originalDelegateFind = Delegate.findOne;
+  const seenConferenceIds = [];
+  Conference.findById = (id) => ({ select: async () => ({ _id: id, name: 'Test MUN' }) });
+  Delegate.findOne = (query) => {
+    seenConferenceIds.push(String(query.conferenceId));
+    return {
+      select: async () => String(query.conferenceId) === String(firstConferenceId)
+      ? {
+        delegateId: 'DEL-0001',
+        name: 'Delegate',
+        school: 'Test School',
+        country: 'Nepal',
+        committee: 'DISEC',
+        toObject() {
+          return { delegateId: this.delegateId, name: this.name, school: this.school, country: this.country, committee: this.committee };
+        },
+      }
+        : null,
+    };
+  };
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  try {
+    await getPublicDelegateInConference({ params: { conferenceId: String(firstConferenceId), delegateId: 'DEL-0001' } }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.body.conferenceName, 'Test MUN');
+    await getPublicDelegateInConference({ params: { conferenceId: String(secondConferenceId), delegateId: 'DEL-0001' } }, response);
+    assert.equal(response.statusCode, 404);
+    assert.deepEqual(seenConferenceIds, [String(firstConferenceId), String(secondConferenceId)]);
+  } finally {
+    Conference.findById = originalConferenceFind;
+    Delegate.findOne = originalDelegateFind;
+  }
+});

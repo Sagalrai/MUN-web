@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import { initiatePayment, verifyPayment, confirmManualPayment, rejectManualPayment, uploadPaymentProof, getPaymentStatus, listManualPaymentSubmissions, getManualPaymentProof } from '../controllers/paymentcontroller.js';
 import { requireAdmin, requireAuth, requireRegistrationAccess } from '../middleware/auth.js';
+import { requireConference } from '../middleware/conference.js';
 import { supportedImageTypes } from '../services/cloudinary.js';
 
 const router = express.Router();
@@ -22,9 +23,9 @@ router.post('/initiate', requireRegistrationAccess, initiatePayment);
 router.post('/verify', requireRegistrationAccess, verifyPayment);
 router.post('/upload-proof', requireRegistrationAccess, upload.single('proof'), uploadPaymentProof);
 router.get('/status/:registrationId', requireRegistrationAccess, getPaymentStatus);
-router.get('/admin/proof/:registrationId', requireAuth, requireAdmin, getManualPaymentProof);
-router.get('/admin/submissions', requireAuth, requireAdmin, listManualPaymentSubmissions);
-router.patch('/confirm/:registrationId', requireAuth, requireAdmin, confirmManualPayment);
-router.patch('/reject/:registrationId', requireAuth, requireAdmin, rejectManualPayment);
+router.get('/admin/proof/:registrationId', requireAuth, requireAdmin, requireConference, getManualPaymentProof);
+router.get('/admin/submissions', requireAuth, requireAdmin, requireConference, listManualPaymentSubmissions);
+router.patch('/confirm/:registrationId', requireAuth, requireAdmin, requireConference, confirmManualPayment);
+router.patch('/reject/:registrationId', requireAuth, requireAdmin, requireConference, rejectManualPayment);
 
 export default router;

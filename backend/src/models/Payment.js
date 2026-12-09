@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 const paymentSchema = new mongoose.Schema(
   {
+    conferenceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Conference', required: true, index: true },
     registrationId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Registration',
@@ -22,6 +23,7 @@ const paymentSchema = new mongoose.Schema(
 );
 
 paymentSchema.index({ gateway: 1, status: 1, createdAt: -1 });
+paymentSchema.index({ conferenceId: 1, status: 1, createdAt: -1 });
 
 const Payment = mongoose.model('Payment', paymentSchema);
 export default Payment;
