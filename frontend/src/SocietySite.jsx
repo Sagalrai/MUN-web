@@ -186,11 +186,6 @@ function SocietyHome() {
           </div>}
         </section>}
 
-        <section className="society-intro">
-          <div><p className="society-eyebrow">Who we are</p><h2>About Parivartan Society.</h2></div>
-          <div><p>{profile.introduction || 'We bring students together through Model UN, events, and community projects.'}</p><Link className="society-text-link" to="/about">About us <ArrowRight size={16} /></Link></div>
-        </section>
-
         {activities?.length > 0 && <section className="society-section">
           <SectionTitle eyebrow="Our work" title="What we do" description="Activities, workshops, and events from Parivartan Society." href="/activities" linkLabel="All activities" />
           <div className="society-card-grid">{activities.slice(0, 3).map((activity) => <article className="society-card" key={activity._id}>
