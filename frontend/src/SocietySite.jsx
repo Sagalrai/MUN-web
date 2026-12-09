@@ -84,7 +84,8 @@ function SocietyHome() {
   const { data, error, loading } = useResource('/society')
   const { profile, board, history, activities, gallery, initiatives } = data || emptySociety
   const featured = initiatives?.[0]
-  const heroPhoto = profile.heroImage || featured?.image || gallery?.find((item) => item.image)?.image || activities?.find((item) => item.coverImage)?.coverImage || ''
+  const homepagePhotos = [profile.homePhoto1, profile.homePhoto2, profile.homePhoto3].filter(Boolean)
+  const heroPhoto = profile.heroImage || homepagePhotos[0] || featured?.image || gallery?.find((item) => item.image)?.image || activities?.find((item) => item.coverImage)?.coverImage || ''
   const heroPhotoAlt = profile.heroImage ? profile.name : gallery?.find((item) => item.image)?.caption || featured?.title || 'Parivartan Society community'
   const boardPhotos = board?.filter((member) => member.photo).slice(0, 5) || []
   const thumbnails = gallery?.filter((item) => item.image && item.image !== heroPhoto).slice(0, 6) || []
@@ -108,8 +109,10 @@ function SocietyHome() {
             </div>
             <div className="society-home-collage" aria-label="Parivartan Society community highlights">
               <article className="society-home-photo">
-                {heroPhoto
-                  ? <img src={heroPhoto} alt={heroPhotoAlt} />
+                {homepagePhotos.length > 1
+                  ? <div className="society-home-admin-photos">{homepagePhotos.map((photo, index) => <img src={photo} alt={`${profile.name} homepage photo ${index + 1}`} key={`${photo}-${index}`} />)}</div>
+                  : heroPhoto
+                    ? <img src={heroPhoto} alt={heroPhotoAlt} />
                   : <div className="society-home-photo-placeholder"><span>PARIVARTAN<br />SOCIETY</span></div>}
                 <div className="society-home-photo-caption"><span>{featured?.eyebrow || 'Parivartan Society'}</span><strong>{featured?.title || 'A place to learn, lead, and make a difference.'}</strong></div>
               </article>

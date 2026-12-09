@@ -14,6 +14,12 @@ const societyProfileSchema = new mongoose.Schema({
   logoPublicId: { type: String, default: '' },
   heroImage: { type: String, default: '' },
   heroImagePublicId: { type: String, default: '' },
+  homePhoto1: { type: String, default: '' },
+  homePhoto1PublicId: { type: String, default: '' },
+  homePhoto2: { type: String, default: '' },
+  homePhoto2PublicId: { type: String, default: '' },
+  homePhoto3: { type: String, default: '' },
+  homePhoto3PublicId: { type: String, default: '' },
   contact: {
     email: { type: String, trim: true, lowercase: true, default: '' },
     phone: { type: String, trim: true, default: '' },

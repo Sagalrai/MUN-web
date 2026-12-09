@@ -62,6 +62,9 @@ const profileDefaults = {
   values: '',
   logo: '',
   heroImage: '',
+  homePhoto1: '',
+  homePhoto2: '',
+  homePhoto3: '',
   contactEmail: '',
   contactPhone: '',
   contactAddress: '',
@@ -130,6 +133,12 @@ function profilePayload(form) {
     logoPublicId: form.logoPublicId || '',
     heroImage: form.heroImage,
     heroImagePublicId: form.heroImagePublicId || '',
+    homePhoto1: form.homePhoto1,
+    homePhoto1PublicId: form.homePhoto1PublicId || '',
+    homePhoto2: form.homePhoto2,
+    homePhoto2PublicId: form.homePhoto2PublicId || '',
+    homePhoto3: form.homePhoto3,
+    homePhoto3PublicId: form.homePhoto3PublicId || '',
     contact: { email: form.contactEmail, phone: form.contactPhone, address: form.contactAddress, website: form.contactWebsite },
     socialLinks: { instagram: form.instagram, facebook: form.facebook, linkedin: form.linkedin, youtube: form.youtube },
   }
@@ -245,6 +254,13 @@ function SocietyManagementPage({ notify }) {
           next.heroImage = image.url
           next.heroImagePublicId = image.publicId
         }
+        for (const key of ['homePhoto1', 'homePhoto2', 'homePhoto3']) {
+          if (asset?.[key]) {
+            const image = await uploadOne(asset[key], 'society')
+            next[key] = image.url
+            next[`${key}PublicId`] = image.publicId
+          }
+        }
         payload = profilePayload(next)
         const saved = await api('/society/admin/profile', { method: 'PUT', body: JSON.stringify(payload) })
         setContent((current) => ({ ...current, profile: saved }))
@@ -351,6 +367,9 @@ function SocietyManagementPage({ notify }) {
         ].map(([key, label, type]) => <EditorField key={key} field={key} label={label} type={type} value={form[key]} onChange={(value) => update(key, value)} />)}
         <AssetPicker label="Organization logo" current={form.logo} onChange={(file) => setAsset((current) => ({ ...current, logo: file }))} />
         <AssetPicker label="Homepage hero image" current={form.heroImage} onChange={(file) => setAsset((current) => ({ ...current, heroImage: file }))} />
+        <AssetPicker label="Homepage photo 1" current={form.homePhoto1} onChange={(file) => setAsset((current) => ({ ...current, homePhoto1: file }))} />
+        <AssetPicker label="Homepage photo 2" current={form.homePhoto2} onChange={(file) => setAsset((current) => ({ ...current, homePhoto2: file }))} />
+        <AssetPicker label="Homepage photo 3" current={form.homePhoto3} onChange={(file) => setAsset((current) => ({ ...current, homePhoto3: file }))} />
         <button className="button button-primary full-field" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving...' : 'Save society information'}</button>
       </form> : <form className="report-form" onSubmit={save}>
         {resourceFields[tab].filter(([field]) => tab !== 'initiatives' || (form.targetType === 'url' ? field !== 'targetSlug' : field !== 'targetUrl')).map(([field, label, type, required, choices]) => {

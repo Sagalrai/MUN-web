@@ -8,7 +8,7 @@ import HistoryMilestone from '../models/HistoryMilestone.js';
 import SocietyProfile from '../models/SocietyProfile.js';
 import { uploadImageBuffer } from '../services/cloudinary.js';
 
-const publicProfileFields = 'name shortName tagline introduction mission vision objectives values logo heroImage contact socialLinks';
+const publicProfileFields = 'name shortName tagline introduction mission vision objectives values logo heroImage homePhoto1 homePhoto2 homePhoto3 contact socialLinks';
 const publicConferenceFields = 'name shortName slug year edition tagline description logo coverImage startDate endDate venue registrationFee registrationDeadline eligibility registrationOpen status committees contact socialLinks';
 const adminModels = {
   board: BoardMember,
@@ -20,7 +20,8 @@ const adminModels = {
 };
 const editableProfileFields = [
   'name', 'shortName', 'tagline', 'introduction', 'mission', 'vision', 'objectives', 'values',
-  'logo', 'logoPublicId', 'heroImage', 'heroImagePublicId', 'contact', 'socialLinks',
+  'logo', 'logoPublicId', 'heroImage', 'heroImagePublicId',
+  'homePhoto1', 'homePhoto1PublicId', 'homePhoto2', 'homePhoto2PublicId', 'homePhoto3', 'homePhoto3PublicId', 'contact', 'socialLinks',
 ];
 const editableFields = {
   board: ['name', 'position', 'responsibility', 'biography', 'photo', 'photoPublicId', 'order', 'published'],
