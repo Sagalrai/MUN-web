@@ -28,7 +28,7 @@
 .society-nav-cta, .society-text-link, .society-quiet-link { display: inline-flex; align-items: center; gap: 7px; color: var(--society-accent); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .society-nav-cta { min-height: 40px; justify-content: center; padding: 0 17px; border-radius: 9px; color: #fff !important; background: #f45b16; box-shadow: 0 5px 14px rgba(244,91,22,.17); }
 .society-nav-cta:hover, .society-home-primary:hover { background: #dc4a0b; }
-.society-home-hero { position: relative; overflow: hidden; color: #fff; background: radial-gradient(ellipse at 2% 13%, rgba(181,57,26,.29), transparent 30%), linear-gradient(115deg, #080d1b 0%, #0a1224 56%, #101a2d 100%); }
+.society-home-hero { position: relative; overflow: hidden; color: #fff; background: linear-gradient(90deg, rgba(5,10,23,.82) 0%, rgba(6,12,25,.75) 47%, rgba(7,14,29,.66) 100%), url('/parivartan-community-hero.png') center 43% / cover no-repeat; }
 .society-home-hero::before { position: absolute; top: -260px; right: -120px; width: 640px; height: 640px; border: 1px solid rgba(255,255,255,.04); border-radius: 50%; content: ''; pointer-events: none; }
 .society-home-inner { position: relative; display: grid; width: min(1540px, 100%); min-height: 635px; grid-template-columns: minmax(0, .98fr) minmax(0, 1.02fr); align-items: center; gap: clamp(35px, 5vw, 80px); margin: 0 auto; padding: 58px clamp(24px, 4.5vw, 76px) 68px; }
 .society-home-copy { position: relative; z-index: 1; max-width: 690px; }
