@@ -283,9 +283,10 @@ function SocietyManagementPage({ notify }) {
     setError('')
   }
 
-  const uploadOne = async (file, folder) => {
+  const uploadOne = async (file, folder, preserveOriginal = false) => {
+    const uploadFile = preserveOriginal ? file : await compressPhoto(file)
     const body = new FormData()
-    body.append('image', file)
+    body.append('image', uploadFile)
     body.append('folder', folder)
     return api('/society/admin/assets', { method: 'POST', body })
   }
@@ -299,7 +300,7 @@ function SocietyManagementPage({ notify }) {
       if (tab === 'profile') {
         const next = { ...form }
         if (asset?.logo) {
-          const image = await uploadOne(asset.logo, 'society')
+          const image = await uploadOne(asset.logo, 'society', true)
           next.logo = image.url
           next.logoPublicId = image.publicId
         }
@@ -325,8 +326,7 @@ function SocietyManagementPage({ notify }) {
         payload = recordPayload(tab, form)
         if (asset) {
           const folder = ['board', 'history', 'oc'].includes(tab) ? tab : tab === 'initiatives' ? 'initiatives' : tab === 'gallery' ? 'gallery' : tab === 'events' ? 'events' : 'activities'
-          const imageFile = ['board', 'oc'].includes(tab) ? await compressPhoto(asset) : asset
-          const image = await uploadOne(imageFile, folder)
+          const image = await uploadOne(asset, folder)
           if (['board', 'history', 'oc'].includes(tab)) {
             payload.photo = image.url
             payload.photoPublicId = image.publicId
