@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState } from 'react'
 import { Link, Route, Routes, useParams } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, CalendarDays, Code2, Mail, MapPin, Phone } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CalendarDays, Mail, MapPin, Phone } from 'lucide-react'
 import { api } from './api'
 import './SocietySite.css'
 
@@ -8,7 +8,6 @@ const emptySociety = {
   profile: { name: 'Parivartan Society', shortName: 'Parivartan', contact: {}, socialLinks: {} },
   board: [],
   ocMembers: [],
-  websiteCreator: null,
   history: [],
   activities: [],
   gallery: [],
@@ -119,7 +118,7 @@ function upcomingEventDate(event) {
 function SocietyHome() {
   const { data, error, loading } = useResource('/society')
   const { data: eventsData } = useResource('/society/events')
-  const { profile, board, ocMembers, websiteCreator, history, activities, gallery, initiatives } = data || emptySociety
+  const { profile, board, ocMembers, history, activities, gallery, initiatives } = data || emptySociety
   const featured = initiatives?.[0]
   const upcomingEvents = (eventsData || [])
     .filter(isUpcomingEvent)
@@ -205,7 +204,7 @@ function SocietyHome() {
           <div className="society-milestone-list">{history.slice(0, 3).map((item) => <article key={item._id}><time>{formatDate(item.date, { year: 'numeric' })}</time><div><h3>{item.title}</h3><p>{item.description}</p></div></article>)}</div>
         </section>}
 
-        <LeadershipSection board={board} ocMembers={ocMembers} websiteCreator={websiteCreator} />
+        <LeadershipSection board={board} ocMembers={ocMembers} />
 
         {gallery?.length > 0 && <section className="society-gallery-preview">
           <SectionTitle eyebrow="Gallery" title="Parivartan Society events." href="/gallery" linkLabel="View gallery" />
@@ -294,13 +293,13 @@ function SocietyTeam() {
   const { data, error, loading } = useResource('/society')
   const society = data || emptySociety
   return <SiteFrame profile={society.profile}><ContentState loading={loading} error={error}><main className="society-team-page">
-    <LeadershipSection board={society.board} ocMembers={society.ocMembers} websiteCreator={society.websiteCreator} />
+    <LeadershipSection board={society.board} ocMembers={society.ocMembers} />
   </main></ContentState></SiteFrame>
 }
 
-function LeadershipSection({ board = [], ocMembers = [], websiteCreator }) {
+function LeadershipSection({ board = [], ocMembers = [] }) {
   const hasTeamMembers = board.length > 0 || ocMembers.length > 0
-  if (!hasTeamMembers && !websiteCreator) return null
+  if (!hasTeamMembers) return null
   return <>
     {hasTeamMembers && <section className="leadership-section">
       <div className="leadership-section-heading"><p className="society-eyebrow">Our people</p><h2>The People Behind Parivartan</h2><p>Meet the people, visionaries, and dedicated individuals working together to make every initiative possible.</p></div>
@@ -313,10 +312,6 @@ function LeadershipSection({ board = [], ocMembers = [], websiteCreator }) {
         <div className="leadership-card-grid">{ocMembers.map((member, index) => <TeamMemberCard member={member} group="Organizing Committee" key={member._id} index={index} />)}</div>
       </div>}
     </section>}
-    {websiteCreator && <section className="website-creator-recognition">
-      <div className="website-creator-photo"><img src={websiteCreator.photo} alt={websiteCreator.name} loading="lazy" /></div>
-      <div className="website-creator-copy"><p className="society-eyebrow">Special recognition</p><h2>Website Creator</h2><h3>{websiteCreator.name}</h3><p>{websiteCreator.designation}</p></div>
-    </section>}
   </>
 }
 
@@ -326,11 +321,10 @@ function TeamMemberCard({ member, group, index }) {
   const socialLinks = Object.entries(member.socialLinks || {})
     .filter(([platform, url]) => ['linkedin', 'facebook', 'instagram'].includes(platform) && safeExternalHref(url))
   const socialLabels = { linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram' }
-  return <article className={`leadership-card${member.isWebsiteCreator ? ' is-website-creator' : ''}`} style={{ '--member-index': index }}>
+  return <article className="leadership-card" style={{ '--member-index': index }}>
     <div className="leadership-card-photo">
       {member.photo ? <img src={member.photo} alt={member.name} loading="lazy" /> : <span aria-hidden="true">{initials}</span>}
       <span className="leadership-card-group">{group}</span>
-      {member.isWebsiteCreator && <span className="leadership-creator-badge"><Code2 size={13} />Website Creator</span>}
     </div>
     <div className="leadership-card-copy">
       <h4>{member.name}</h4>

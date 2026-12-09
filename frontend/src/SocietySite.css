@@ -178,10 +178,8 @@
 .leadership-card-photo { position: relative; overflow: hidden; aspect-ratio: 1.18 / 1; background: linear-gradient(145deg, #e5e0d7, #d5d9df); }
 .leadership-card-photo img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .45s ease; }
 .leadership-card:hover .leadership-card-photo img { transform: scale(1.045); }
-.leadership-card-photo > span:not(.leadership-card-group):not(.leadership-creator-badge) { display: grid; width: 100%; height: 100%; place-items: center; color: #39445a; font-family: 'Playfair Display', Georgia, serif; font-size: 46px; }
+.leadership-card-photo > span:not(.leadership-card-group) { display: grid; width: 100%; height: 100%; place-items: center; color: #39445a; font-family: 'Playfair Display', Georgia, serif; font-size: 46px; }
 .leadership-card-group { position: absolute; bottom: 12px; left: 12px; max-width: calc(100% - 24px); padding: 6px 9px; overflow: hidden; border: 1px solid rgba(255,255,255,.3); border-radius: 20px; color: #fff; background: rgba(8,15,30,.66); font-size: 9px; font-weight: 700; letter-spacing: .05em; text-overflow: ellipsis; white-space: nowrap; backdrop-filter: blur(8px); }
-.leadership-creator-badge { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 7px 9px; border: 1px solid rgba(255,255,255,.28); border-radius: 20px; color: #fff; background: rgba(20,29,44,.84); box-shadow: 0 4px 12px rgba(13,22,37,.16); font-size: 9px; font-weight: 700; transition: transform .25s ease, background .25s ease; }
-.leadership-creator-badge svg { color: #ff9a68; }
 .leadership-card-copy { display: flex; min-height: 160px; flex: 1; flex-direction: column; align-items: flex-start; padding: 17px 18px 19px; }
 .leadership-card-copy h4 { margin: 0; color: #182135; font-family: 'Playfair Display', Georgia, serif; font-size: 20px; font-weight: 600; line-height: 1.25; }
 .leadership-designation { margin: 7px 0 0; color: #a75436; font-size: 11px; font-weight: 700; }
@@ -192,23 +190,10 @@
 .leadership-social-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; padding-top: 10px; border-top: 1px solid #f0f1f3; }
 .leadership-social-links a { display: inline-flex; align-items: center; gap: 3px; padding: 5px 7px; border: 1px solid #e8ebef; border-radius: 6px; color: #58657a; font-size: 9px; font-weight: 600; text-decoration: none; transition: color .2s ease, border-color .2s ease; }
 .leadership-social-links a:hover { border-color: #f5b08f; color: #d94d12; }
-.leadership-card.is-website-creator { border-color: rgba(244,91,22,.48); animation: leadership-card-enter .5s both, website-creator-glow 4s ease-in-out 1s infinite; }
-.leadership-card.is-website-creator:hover { transform: translateY(-7px) scale(1.012); border-color: rgba(244,91,22,.8); box-shadow: 0 18px 38px rgba(166,76,37,.17); }
-.leadership-card.is-website-creator:hover .leadership-creator-badge { transform: translateY(-2px); background: rgba(153,58,24,.92); }
-.leadership-card.is-website-creator .leadership-card-copy h4 { color: #a94319; }
-@keyframes website-creator-glow { 0%, 100% { box-shadow: 0 8px 26px rgba(27,36,52,.055); } 50% { box-shadow: 0 10px 31px rgba(244,91,22,.13), 0 0 0 1px rgba(244,91,22,.12); } }
-.website-creator-recognition { display: grid; width: min(1120px, calc(100% - 48px)); grid-template-columns: minmax(210px, .7fr) 1.3fr; align-items: center; gap: clamp(25px, 6vw, 72px); margin: clamp(60px, 8vw, 100px) auto; padding: clamp(22px, 4vw, 44px); border: 1px solid rgba(242,100,42,.35); border-radius: 20px; color: #fff; background: radial-gradient(ellipse at 0% 100%, rgba(181,57,26,.29), transparent 45%), linear-gradient(120deg, #0b1222, #17233a); box-shadow: 0 24px 60px rgba(18,28,47,.17); }
-.website-creator-photo { overflow: hidden; aspect-ratio: 1 / 1; border: 3px solid rgba(255,255,255,.16); border-radius: 15px; background: #263248; }
-.website-creator-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.website-creator-copy .society-eyebrow { color: #ff9a68; }
-.website-creator-copy h2 { margin: 0; color: #fff; font-family: 'Playfair Display', Georgia, serif; font-size: clamp(32px, 5vw, 54px); font-weight: 500; }
-.website-creator-copy h3 { margin: 24px 0 5px; color: #fff; font-size: 19px; font-weight: 700; }
-.website-creator-copy > p:last-child { margin: 0; color: #b7c0d0; font-size: 13px; }
 @keyframes leadership-card-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) {
-  .leadership-card, .leadership-card.is-website-creator { animation: none; transition: none; }
+  .leadership-card { animation: none; transition: none; }
   .leadership-card-photo img { transition: none; }
-  .leadership-creator-badge { transition: none; }
 }
 .society-gallery-preview { background: #eee8de; }
 .society-gallery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 28px; }
@@ -319,7 +304,6 @@
 .society-member-modal .society-asset-picker { grid-column: 1 / -1; }
 .society-member-modal .report-form { margin-top: 16px; }
 .society-admin-list .society-admin-row .society-admin-member-meta { display: flex; min-width: 0; flex-direction: column; }
-.society-admin-member-meta .society-admin-creator-label { display: inline-flex; width: fit-content; align-items: center; gap: 5px; margin-top: 5px; padding: 4px 6px; border-radius: 20px; color: #a94319; background: #fff0e8; font-size: 9px; font-weight: 700; }
 
 @media (max-width: 1100px) {
   .society-nav { gap: 16px; }
@@ -408,8 +392,6 @@
   .society-member-modal-backdrop { align-items: end; padding: 0; }
   .society-admin-page .society-member-modal { width: 100%; max-height: 92vh; padding: 17px; border-radius: 16px 16px 0 0; }
   .society-member-modal .surface-heading { top: -17px; margin: -17px -17px 0; padding: 16px 17px 12px; }
-  .website-creator-recognition { width: calc(100% - 36px); grid-template-columns: 1fr; gap: 21px; margin: 42px auto; padding: 18px; }
-  .website-creator-photo { width: min(100%, 300px); }
   .society-hero { min-height: 520px; padding: 65px 22px; }
   .society-hero-index { right: 22px; }
   .society-hero-actions { align-items: flex-start; flex-direction: column; gap: 15px; }
