@@ -2,50 +2,23 @@ import { AnimatePresence, motion } from 'framer-motion'
 import QRCode from 'qrcode'
 import { Archive, ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, ChevronRight, CircleUserRound, ClipboardCheck, ClipboardList, Download, Eye, FileUp, Image, LayoutDashboard, LogOut, Menu, Pencil, Plus, Search, Trash2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import { BrowserRouter, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { API_URL, api } from './api'
+import SocietySite from './SocietySite'
+import SocietyManagementPage from './SocietyManagementPage'
 import './App.css'
 
-const configuredApiUrl = String(import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
 const configuredPublicUrl = String(import.meta.env.VITE_PUBLIC_URL || '').trim().replace(/\/+$/, '')
-const getApiBaseUrl = () => {
-  if (configuredApiUrl) return configuredApiUrl
-  if (typeof window !== 'undefined') {
-    const host = window.location.hostname
-    if (host === 'localhost' || host === '127.0.0.1') return 'http://localhost:5000/api'
-    return `${window.location.origin}/api`
-  }
-  return 'http://localhost:5000/api'
-}
 const getPublicAppUrl = () => {
   if (configuredPublicUrl) return configuredPublicUrl
   if (typeof window !== 'undefined') return window.location.origin
   return 'http://localhost:5173'
 }
-const API_URL = getApiBaseUrl()
 const PUBLIC_APP_URL = getPublicAppUrl()
 const ROLES = ['President', 'Vice President', 'Treasurer', 'Chapter Head', 'Chief of Staff', 'Secretary General', 'Director General', 'Marketing & PRO', 'Design & IT', 'Finance', 'Logistics', 'Delegate Affairs', 'Hospitality', 'Crisis' ]
 const delegateFields = [['name', 'Full name'], ['email', 'Email'], ['phone', 'Phone'], ['school', 'School'], ['committee', 'Committee'], ['country', 'Country']]
 const volunteerFields = [['name', 'Full name'], ['email', 'Email'], ['phone', 'Phone'], ['school', 'School'], ['role', 'Role'], ['photo', 'Photo'], ['password', 'OC login password']]
 const blankForm = (type) => Object.fromEntries((type === 'delegate' ? delegateFields : volunteerFields).map(([key]) => [key, '']))
-
-async function api(path, options = {}) {
-  const isRegistrationRequest = /^\/registration(\/|$)/.test(path)
-    || /^\/payment\/(initiate|verify|upload-proof|status)(\/|$)/.test(path)
-  const token = isRegistrationRequest
-    ? (localStorage.getItem('qrmun_registration_token') || '')
-    : (localStorage.getItem('qrmun_token') || '')
-  const headers = {
-    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-    ...(localStorage.getItem('qrmun_conference_id') ? { 'x-conference-id': localStorage.getItem('qrmun_conference_id') } : {}),
-    ...(options.headers || {}),
-  }
-  if (token) headers.Authorization = `Bearer ${token}`
-  const requestPath = `/${String(path).replace(/^\/+/, '')}`
-  const response = await fetch(`${API_URL}${requestPath}`, { ...options, headers })
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.message || 'Something went wrong')
-  return data
-}
 
 function usePublicConference(conferenceId = '') {
   const [conference, setConference] = useState(null)
@@ -78,8 +51,8 @@ function MemberPhoto({ row, large = false }) { const className = large ? 'person
 function compressPhoto(file) { return new Promise((resolve, reject) => { const image = new window.Image(); const source = URL.createObjectURL(file); image.onload = () => { const scale = Math.min(1, 800 / Math.max(image.naturalWidth, image.naturalHeight)); const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(image.naturalWidth * scale)); canvas.height = Math.max(1, Math.round(image.naturalHeight * scale)); const context = canvas.getContext('2d'); if (!context) { URL.revokeObjectURL(source); reject(new Error('Unable to process that image.')); return } context.drawImage(image, 0, 0, canvas.width, canvas.height); URL.revokeObjectURL(source); canvas.toBlob((blob) => blob ? resolve(new File([blob], `${file.name.replace(/\.[^.]+$/, '') || 'photo'}.jpg`, { type: 'image/jpeg' })) : reject(new Error('Unable to process that image.')), 'image/jpeg', .82) }; image.onerror = () => { URL.revokeObjectURL(source); reject(new Error('Unable to read that image.')) }; image.src = source }) }
 
 function Sidebar({ open, onClose, onLogout }) {
-  const navItems = [{ label: 'Dashboard', to: '/', icon: LayoutDashboard }, { label: 'Conferences', to: '/conferences', icon: CalendarDays }, { label: 'Payment review', to: '/payment-review', icon: Check }, { label: 'Delegates', to: '/delegates', icon: Users }, { label: 'OC', to: '/volunteers', icon: ClipboardList }, { label: 'Orientation', to: '/orientation-reports', icon: ClipboardCheck }, { label: 'Purchases', to: '/purchase-reports', icon: ReceiptIcon }, { label: 'OC Dashboard', to: '/oc-workspace', icon: CalendarDays }, { label: 'Import data', to: '/import', icon: FileUp }]
-  return <><button className={`mobile-scrim ${open ? 'show' : ''}`} aria-label="Close menu" onClick={onClose} /><aside className={`sidebar ${open ? 'sidebar-open' : ''}`}><div className="sidebar-brand"><Crest /><div><strong>QRMUN</strong><small>Conference workspace</small></div><button className="mobile-close" onClick={onClose} aria-label="Close menu"><X size={18} /></button></div><p className="nav-label">Workspace</p><nav className="main-nav">{navItems.map(({ label, to, icon: Icon }) => <NavLink end={to === '/'} key={to} to={to} onClick={onClose} className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><Icon size={17} strokeWidth={1.7} /><span>{label}</span></NavLink>)}</nav><div className="sidebar-bottom"><button className="nav-item" onClick={onLogout}><LogOut size={17} strokeWidth={1.7} /><span>Log out</span></button><div className="user-chip"><span className="avatar">AD</span><span><strong>Admin account</strong><small>Operations</small></span></div></div></aside></>
+  const navItems = [{ label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard }, { label: 'Society content', to: '/admin/society-content', icon: BookOpen }, { label: 'Conferences', to: '/admin/conferences', icon: CalendarDays }, { label: 'Payment review', to: '/admin/payment-review', icon: Check }, { label: 'Delegates', to: '/admin/delegates', icon: Users }, { label: 'OC', to: '/admin/volunteers', icon: ClipboardList }, { label: 'Orientation', to: '/admin/orientation-reports', icon: ClipboardCheck }, { label: 'Purchases', to: '/admin/purchase-reports', icon: ReceiptIcon }, { label: 'OC Dashboard', to: '/admin/oc-workspace', icon: CalendarDays }, { label: 'Import data', to: '/admin/import', icon: FileUp }]
+  return <><button className={`mobile-scrim ${open ? 'show' : ''}`} aria-label="Close menu" onClick={onClose} /><aside className={`sidebar ${open ? 'sidebar-open' : ''}`}><div className="sidebar-brand"><Crest /><div><strong>Parivartan</strong><small>Society workspace</small></div><button className="mobile-close" onClick={onClose} aria-label="Close menu"><X size={18} /></button></div><p className="nav-label">Workspace</p><nav className="main-nav">{navItems.map(({ label, to, icon: Icon }) => <NavLink end={to.endsWith('/dashboard')} key={to} to={to} onClick={onClose} className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><Icon size={17} strokeWidth={1.7} /><span>{label}</span></NavLink>)}</nav><div className="sidebar-bottom"><button className="nav-item" onClick={onLogout}><LogOut size={17} strokeWidth={1.7} /><span>Log out</span></button><div className="user-chip"><span className="avatar">AD</span><span><strong>Admin account</strong><small>Operations</small></span></div></div></aside></>
 }
 function ReceiptIcon(props) { return <Image {...props} /> }
 
@@ -102,7 +75,7 @@ function ConferenceSwitcher() {
   return <label className="conference-switcher"><span className="sr-only">Selected conference</span><select aria-label="Selected conference" value={selectedId} onChange={switchConference}><option value="" disabled>Choose conference</option>{conferences.map((item) => <option key={item._id} value={item._id}>{item.shortName} {item.year} · Ed. {item.edition}</option>)}</select>{error && <span className="message error">{error}</span>}</label>
 }
 
-function Header({ onMenu }) { const location = useLocation(); const title = location.pathname === '/' ? 'Dashboard' : location.pathname.includes('conferences') ? 'Conference management' : location.pathname.includes('payment-review') ? 'Payment review' : location.pathname.includes('volunteers') ? 'OC' : location.pathname.includes('orientation') ? 'Orientation' : location.pathname.includes('purchase') ? 'Purchases' : location.pathname.includes('oc-workspace') ? 'OC Dashboard' : location.pathname.includes('import') ? 'Import data' : 'Delegates'; return <header className="content-header"><button className="menu-trigger" onClick={onMenu} aria-label="Open menu"><Menu size={21} /></button><div className="breadcrumbs"><span>Conference operations</span><ChevronRight size={14} /><strong>{title}</strong></div><div className="header-actions"><ConferenceSwitcher /><span className="status-online">● Database live</span><div className="header-profile"><span className="avatar">AD</span><span>Admin</span></div></div></header> }
+function Header({ onMenu }) { const location = useLocation(); const title = location.pathname.includes('society-content') ? 'Society content' : location.pathname.includes('conferences') ? 'Conference management' : location.pathname.includes('payment-review') ? 'Payment review' : location.pathname.includes('volunteers') ? 'OC' : location.pathname.includes('orientation') ? 'Orientation' : location.pathname.includes('purchase') ? 'Purchases' : location.pathname.includes('oc-workspace') ? 'OC Dashboard' : location.pathname.includes('import') ? 'Import data' : location.pathname.includes('delegates') ? 'Delegates' : 'Dashboard'; return <header className="content-header"><button className="menu-trigger" onClick={onMenu} aria-label="Open menu"><Menu size={21} /></button><div className="breadcrumbs"><span>Parivartan Society</span><ChevronRight size={14} /><strong>{title}</strong></div><div className="header-actions"><ConferenceSwitcher /><span className="status-online">● Database live</span><div className="header-profile"><span className="avatar">AD</span><span>Admin</span></div></div></header> }
 function SectionHeading({ eyebrow, title, description, action }) { return <div className="section-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1>{description && <p className="heading-description">{description}</p>}</div>{action}</div> }
 function EmptyState({ text }) { return <div className="empty-state"><Users size={25} /><p>{text}</p></div> }
 
@@ -230,7 +203,8 @@ function QrModal({ record, onClose }) { const [src, setSrc] = useState(''); cons
 function ImportPage({ notify }) { const [type, setType] = useState('delegates'); const [file, setFile] = useState(null); const [preview, setPreview] = useState(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(false); const previewFile = async () => { if (!file) return; setLoading(true); try { const form = new FormData(); form.append('type', type); form.append('file', file); setPreview(await api('/import/preview', { method: 'POST', body: form })) } catch (e) { setError(e.message) } finally { setLoading(false) } }; const confirm = async () => { setLoading(true); try { await api('/import/confirm', { method: 'POST', body: JSON.stringify({ type, rows: preview.rows.filter((row) => row.valid).map((row) => row.data) }) }); notify('Import completed'); setPreview(null); setFile(null) } catch (e) { setError(e.message) } finally { setLoading(false) } }; return <PageFrame><SectionHeading eyebrow="Data operations" title="Import data" description="Bring your registry in carefully, with a preview before anything is saved." /><ErrorMessage message={error} /><section className="surface import-surface"><div className="import-controls"><label>Record type<select value={type} onChange={(e) => { setType(e.target.value); setPreview(null) }}><option value="delegates">Delegates</option><option value="volunteers">OC / Volunteers</option></select></label><label className="file-input">CSV file<input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files[0])} /></label><Button onClick={previewFile} disabled={!file || loading}>{loading ? 'Checking...' : 'Preview file'}</Button></div><p className="import-help">Required columns: {type === 'delegates' ? 'name, email, phone, school, committee, country' : 'name, email, phone, school, department, position'}</p>{preview && <div className="preview"><div className="table-meta"><span><strong>{preview.valid}</strong> valid · <strong>{preview.invalid}</strong> invalid</span><span>{preview.total} rows found</span></div><div className="preview-rows">{preview.rows.map((row) => <div className={row.valid ? 'preview-row' : 'preview-row invalid'} key={row.row}><span>Row {row.row}</span><span>{row.data.name || 'Unnamed record'}</span><span>{row.valid ? 'Ready' : row.errors.join(', ')}</span></div>)}</div>{preview.valid > 0 && <Button onClick={confirm} disabled={loading}>Confirm import of {preview.valid} rows</Button>}</div>}</section></PageFrame> }
 
 function RegistrationPage() {
-  const { conference, error: conferenceError } = usePublicConference()
+  const requestedConferenceId = new URLSearchParams(window.location.search).get('conferenceId') || ''
+  const { conference, error: conferenceError } = usePublicConference(requestedConferenceId)
   const [form, setForm] = useState({ name: '', email: '', phone: '', school: '', age: '', grade: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -350,80 +324,6 @@ function PaymentSuccess() {
   return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest /><strong>QRMUN</strong></div><p className="eyebrow">Confirmation</p>{status === 'loading' ? <><h1>Checking payment...</h1><Loading /></> : <><h1>{status === 'verified' ? 'Payment Successful!' : status === 'paid' ? 'Payment Submitted' : status === 'pending' ? 'Payment Pending' : status === 'rejected' ? 'Payment Rejected' : status === 'failed' ? 'Payment Failed' : 'Unable to Confirm'}</h1>{error ? <ErrorMessage message={error} /> : <p>{status === 'verified' ? 'Welcome to the conference. Your registration is now official.' : status === 'paid' ? 'Thanks for submitting your payment proof 😊 Our team will verify it and contact you by phone or email.' : status === 'pending' ? 'Please wait while we confirm this transaction.' : status === 'rejected' ? 'The submitted proof was rejected. Contact the conference team.' : 'Payment could not be verified. Contact the conference team.'}</p>}{delegateId && <div className="delegate-id-box">Delegate ID: <strong>{delegateId}</strong></div>}</>}<Button onClick={() => window.location.href = '/'}>Back to Home</Button></div><Signature /></main>
 }
 
-const pastConferencePhotos = [
-  { src: '/past-conferences/past-mun-speech.png', alt: 'Two students speaking at the MUN podium' },
-  { src: '/past-conferences/past-mun-audience.png', alt: 'Students attending a Model United Nations session' },
-  { src: '/past-conferences/past-mun-debate.png', alt: 'Delegates researching and debating in committee' },
-]
-
-function PublicLanding() {
-  const { conference, error } = usePublicConference()
-  if (!conference && !error) return <Loading />
-  if (!conference) return <main className="public-site"><section className="public-section"><p className="public-eyebrow">Conference unavailable</p><h1>Conference information is not available.</h1><p>{error}</p></section></main>
-  const registrationIsOpen = acceptsRegistration(conference)
-  const dateText = conference.startDate
-    ? `${new Date(conference.startDate).toLocaleDateString()}${conference.endDate ? ` – ${new Date(conference.endDate).toLocaleDateString()}` : ''}`
-    : 'Dates to be announced'
-  const theme = {
-    '--conference-primary': conference.theme?.primary || '#25231f',
-    '--conference-accent': conference.theme?.accent || '#aa533e',
-    '--conference-background': conference.theme?.background || '#f7f4ed',
-    '--conference-text': conference.theme?.text || '#282521',
-  }
-  const pastPhotos = pastConferencePhotos
-
-  return <main className="public-site" style={theme}>
-    <header className="public-nav">
-      <a className="public-brand" href="/" aria-label={`${conference.name} home`}><Crest logo={conference.logo} />{conference.name}</a>
-      <nav aria-label="Main navigation">
-        <a href="#committees">Committees</a><a href="#history">MUN history</a><a href="#past">Past conferences</a><a href="#details">Details</a>
-      </nav>
-      <a className="public-login" href="/login">Team login</a>
-    </header>
-    <section className="public-hero" style={conference.coverImage ? { backgroundImage: `linear-gradient(rgba(238,232,222,.9), rgba(238,232,222,.9)), url("${conference.coverImage}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
-      <div className="hero-copy">
-        <p className="public-eyebrow">Student conference · {conference.year}</p>
-        <h1>{conference.name}</h1>
-        <p className="hero-tagline">{conference.tagline || conference.description}</p>
-        <div className="hero-details"><span><strong>Date</strong>{dateText}</span><span><strong>Venue</strong>{conference.venue || 'To be announced'}</span></div>
-        <div className="hero-actions">
-          {registrationIsOpen ? <a className="button button-primary" href="/register">Register as a delegate</a> : <span className="registration-closed">Registration is currently closed</span>}
-          <a className="hero-text-link" href="#committees">See the committees</a>
-        </div>
-      </div>
-      <div className="hero-note">
-        <span>{conference.shortName} / {conference.year} · Edition {conference.edition}</span>
-        <p>{conference.description || 'Represent a country. Make your case. Work toward a resolution.'}</p>
-        <a href="#about">What happens at MUN? <ArrowUpRight size={15} /></a>
-      </div>
-    </section>
-    <section className="public-section split-section" id="about"><div><p className="public-eyebrow">The format</p><h2>So, what do you do at MUN?</h2><p>You take on the role of a country’s delegate. In committee, you discuss an issue, respond to other countries, and try to agree on a resolution.</p><p>No experience? That’s okay. Start by reading your committee’s topic and preparing your country’s position.</p></div></section>
-    <section className="public-section history-section" id="history"><p className="public-eyebrow">A little background</p><h2>How MUN began</h2><p className="history-copy">In the 1920s, students held simulations of the League of Nations. After the United Nations was founded in 1945, students began modelling the UN instead. Those student debates grew into the Model United Nations conferences held around the world today.</p></section>
-    <section className="public-section committee-section" id="committees"><div className="section-intro"><div><p className="public-eyebrow">The rooms</p><h2>Choose your committee.</h2></div><p>Each committee has a different role in the conference.</p></div><div className="committee-grid">{conference.committees.map((committee) => <article className="committee-card" key={committee.name}><h3>{committee.name}</h3><p>{committee.description}</p></article>)}</div></section>
-    {conference.announcements?.length > 0 && <section className="public-section"><p className="public-eyebrow">Updates</p><h2>Announcements</h2>{conference.announcements.map((announcement) => <article className="activity-item" key={announcement._id || announcement.title}><strong>{announcement.title}</strong><p>{announcement.body}</p></article>)}</section>}
-    <section className="public-section past-section" id="past"><p className="public-eyebrow">From previous conferences</p><h2>Past MUN moments</h2><p className="past-intro">A few snapshots from earlier conferences.</p><div className="past-gallery">{pastPhotos.map((photo) => <PastPhoto key={photo.src} photo={photo} />)}</div></section>
-    <section className="public-section timeline-section" id="details"><p className="public-eyebrow">Before you sign up</p><h2>Conference details</h2><dl className="conference-facts">
-      <div><dt>Who can join</dt><dd>{conference.eligibility || 'See registration guidance'}</dd></div><div><dt>Delegate fee</dt><dd>Rs. {Number(conference.registrationFee).toLocaleString()}</dd></div>
-      <div><dt>Registration deadline</dt><dd>{conference.registrationDeadline ? new Date(conference.registrationDeadline).toLocaleDateString() : 'To be announced'}</dd></div><div><dt>Dates</dt><dd>{dateText}</dd></div>
-    </dl>
-    {(conference.contact?.email || conference.contact?.phone || conference.contact?.website) && <p>Contact: {conference.contact.email && <a href={`mailto:${conference.contact.email}`}>{conference.contact.email}</a>}{conference.contact.phone && <> · <a href={`tel:${conference.contact.phone}`}>{conference.contact.phone}</a></>}{conference.contact.website && <> · <a href={conference.contact.website} target="_blank" rel="noreferrer">Website</a></>}</p>}
-    {['instagram', 'facebook', 'linkedin', 'website'].filter((key) => conference.socialLinks?.[key]).map((key) => <a key={key} href={conference.socialLinks[key]} target="_blank" rel="noreferrer">{key[0].toUpperCase() + key.slice(1)} </a>)}
-    {registrationIsOpen && <a className="button button-primary details-register" href="/register">Register as a delegate</a>}
-    </section>
-  </main>
-}
-
-function PastPhoto({ photo }) {
-  const isTemporaryAddress = photo.src.startsWith('blob:')
-  const [unavailable, setUnavailable] = useState(isTemporaryAddress)
-  return <figure className="past-photo">
-    {unavailable
-      ? <div className="past-photo-slot"><Image size={25} strokeWidth={1.5} /><span>{isTemporaryAddress ? 'Instagram link only works in its original session' : 'Image could not be loaded'}</span></div>
-      : <img className="past-photo-image" src={photo.src} alt={photo.alt} loading="lazy" onError={() => setUnavailable(true)} />}
-    <figcaption>Past MUN</figcaption>
-  </figure>
-}
-
 function Login({ onLogin }) {
   const [kind, setKind] = useState('admin')
   const [conferences, setConferences] = useState([])
@@ -465,7 +365,7 @@ const conferenceFormFromRecord = (record) => ({
   startDate: record.startDate ? String(record.startDate).slice(0, 10) : '',
   endDate: record.endDate ? String(record.endDate).slice(0, 10) : '',
   registrationDeadline: record.registrationDeadline ? String(record.registrationDeadline).slice(0, 10) : '',
-  committees: (record.committees || []).map((item) => `${item.name} | ${item.description || ''}`).join('\n'),
+  committees: (record.committees || []).map((item) => `${item.name} | ${item.description || ''} | ${item.agenda || ''}`).join('\n'),
   announcements: (record.announcements || []).map((item) => `${item.title} | ${item.body}`).join('\n'),
   contactEmail: record.contact?.email || '',
   contactPhone: record.contact?.phone || '',
@@ -520,8 +420,8 @@ function ConferenceManagementPage({ notify }) {
       registrationOpen: form.registrationOpen,
       registrationDeadline: form.registrationDeadline || null, startDate: form.startDate || null, endDate: form.endDate || null,
       committees: form.committees.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
-        const [name, ...description] = line.split('|')
-        return { name: name.trim(), description: description.join('|').trim() }
+        const [name, description = '', ...agenda] = line.split('|')
+        return { name: name.trim(), description: description.trim(), agenda: agenda.join('|').trim() }
       }),
       announcements: form.announcements.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
         const [title, ...body] = line.split('|')
@@ -637,7 +537,7 @@ function ConferenceManagementPage({ notify }) {
         <label>Background color<input type="color" value={form.themeBackground} onChange={(event) => update('themeBackground', event.target.value)} /></label>
         <label>Text color<input type="color" value={form.themeText} onChange={(event) => update('themeText', event.target.value)} /></label>
         <label className="full-field">Description<textarea value={form.description} onChange={(event) => update('description', event.target.value)} /></label>
-        <label className="full-field">Committees (one per line: name | description)<textarea value={form.committees} onChange={(event) => update('committees', event.target.value)} /></label>
+        <label className="full-field">Committees (one per line: name | description | agenda)<textarea value={form.committees} onChange={(event) => update('committees', event.target.value)} /></label>
         <label className="full-field">Announcements (one per line: title | message)<textarea value={form.announcements} onChange={(event) => update('announcements', event.target.value)} /></label>
         <label>Conference logo<input type="file" accept="image/*" onChange={(event) => setLogo(event.target.files?.[0] || null)} /></label>
         <label>Cover image<input type="file" accept="image/*" onChange={(event) => setCoverImage(event.target.files?.[0] || null)} /></label>
@@ -650,8 +550,38 @@ function ConferenceManagementPage({ notify }) {
   </PageFrame>
 }
 
-function AdminApp({ onLogout }) { const [menuOpen, setMenuOpen] = useState(false); const [toast, setToast] = useState(''); const notify = (message) => { setToast(message); window.setTimeout(() => setToast(''), 3000) }; return <div className="app-layout"><Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} onLogout={onLogout} /><main className="main-area"><Header onMenu={() => setMenuOpen(true)} /><Routes><Route path="/" element={<Dashboard />} /><Route path="/conferences" element={<ConferenceManagementPage notify={notify} />} /><Route path="/payment-review" element={<PaymentReviewPage />} /><Route path="/delegates" element={<MemberPage type="delegate" notify={notify} />} /><Route path="/volunteers" element={<MemberPage type="volunteer" notify={notify} />} /><Route path="/orientation-reports" element={<DailyReports />} /><Route path="/purchase-reports" element={<DailyReports />} /><Route path="/oc-workspace" element={<OcWorkspace user={{ role: 'Admin' }} notify={notify} />} /><Route path="/import" element={<ImportPage notify={notify} />} /><Route path="*" element={<Dashboard />} /></Routes></main><Signature />{toast && <motion.div className="toast" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>{toast}</motion.div>}</div> }
+function AdminApp({ onLogout }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [toast, setToast] = useState('')
+  const notify = (message) => { setToast(message); window.setTimeout(() => setToast(''), 3000) }
+  const routes = [
+    ['/admin/dashboard', <Dashboard />],
+    ['/admin/society-content', <SocietyManagementPage notify={notify} />],
+    ['/admin/conferences', <ConferenceManagementPage notify={notify} />],
+    ['/admin/payment-review', <PaymentReviewPage />],
+    ['/admin/delegates', <MemberPage type="delegate" notify={notify} />],
+    ['/admin/volunteers', <MemberPage type="volunteer" notify={notify} />],
+    ['/admin/orientation-reports', <DailyReports />],
+    ['/admin/purchase-reports', <DailyReports />],
+    ['/admin/oc-workspace', <OcWorkspace user={{ role: 'Admin' }} notify={notify} />],
+    ['/admin/import', <ImportPage notify={notify} />],
+  ]
+  const legacyPaths = [
+    ['/conferences', routes[2][1]], ['/payment-review', routes[3][1]], ['/delegates', routes[4][1]],
+    ['/volunteers', routes[5][1]], ['/orientation-reports', routes[6][1]], ['/purchase-reports', routes[7][1]],
+    ['/oc-workspace', routes[8][1]], ['/import', routes[9][1]],
+  ]
+  return <div className="app-layout"><Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} onLogout={onLogout} /><main className="main-area"><Header onMenu={() => setMenuOpen(true)} /><Routes>
+    <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+    {routes.map(([path, element]) => <Route key={path} path={path} element={element} />)}
+    {legacyPaths.map(([path, element]) => <Route key={`legacy-${path}`} path={path} element={element} />)}
+    <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
+  </Routes></main><Signature />{toast && <motion.div className="toast" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>{toast}</motion.div>}</div>
+}
 function OcApp({ user, onLogout }) { const [toast, setToast] = useState(''); const notify = (message) => { setToast(message); window.setTimeout(() => setToast(''), 3000) }; return <div className="app-layout"><main className="main-area"><header className="content-header"><div className="breadcrumbs"><strong>QRMUN · OC Workspace</strong></div><button className="button button-quiet" onClick={onLogout}><LogOut size={16} />Log out</button></header><OcWorkspace user={user} notify={notify} /></main>{toast && <motion.div className="toast" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>{toast}</motion.div>}</div> }
+
+const societyPaths = new Set(['/', '/about', '/history', '/activities', '/team', '/gallery', '/events', '/mun'])
+const isSocietyPath = (path) => societyPaths.has(path) || /^\/(activities|events|mun)\/[^/]+$/.test(path)
 
 function App() {
   const [admin, setAdmin] = useState(null);
@@ -659,31 +589,12 @@ function App() {
   const location = useLocation();
 
   useEffect(() => {
-    if (location.pathname === '/' && !localStorage.getItem('qrmun_token')) {
-      setTimeout(() => setChecking(false), 0);
-      return;
-    }
-    if (location.pathname.startsWith('/delegate/')) {
-      setTimeout(() => setChecking(false), 0);
-      return;
-    }
-    if (location.pathname === '/login') {
-      setTimeout(() => setChecking(false), 0);
-      return;
-    }
-    if (location.pathname === '/register') {
-      setTimeout(() => setChecking(false), 0);
-      return;
-    }
-    if (location.pathname.startsWith('/payment/')) {
-      setTimeout(() => setChecking(false), 0);
-      return;
-    }
-    if (location.pathname === '/payment-success') {
-      setTimeout(() => setChecking(false), 0);
-      return;
-    }
-    if (location.pathname === '/payment-failed') {
+    if (isSocietyPath(location.pathname)
+      || location.pathname.startsWith('/delegate/')
+      || location.pathname === '/login'
+      || location.pathname === '/register'
+      || location.pathname.startsWith('/payment/')
+      || ['/payment-success', '/payment-failed'].includes(location.pathname)) {
       setTimeout(() => setChecking(false), 0);
       return;
     }
@@ -696,12 +607,13 @@ function App() {
 
   if (location.pathname.startsWith('/delegate/')) return <PublicVerification />;
   if (location.pathname === '/register') return <RegistrationPage />;
-  if (location.pathname === '/' && !admin) return <PublicLanding />;
+  if (isSocietyPath(location.pathname)) return <SocietySite />;
   if (location.pathname === '/login' && !admin) return <Login onLogin={setAdmin} />;
   if (location.pathname.startsWith('/payment/')) return <PaymentPage />;
   if (location.pathname === '/payment-success' || location.pathname === '/payment-failed') return <PaymentSuccess />;
   if (checking) return <Loading />;
   if (!admin) return <Login onLogin={setAdmin} />;
+  if (location.pathname === '/login') return <Navigate to="/admin/dashboard" replace />;
   return admin.role === 'OC' ? <OcApp user={admin} onLogout={() => { localStorage.removeItem('qrmun_token'); setAdmin(null) }} /> : <AdminApp onLogout={() => { localStorage.removeItem('qrmun_token'); setAdmin(null) }} />
 }
 

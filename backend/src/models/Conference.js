@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const committeeSchema = new mongoose.Schema({
   name: { type: String, required: true, trim: true },
   description: { type: String, trim: true, default: '' },
+  agenda: { type: String, trim: true, default: '' },
 }, { _id: false });
 
 const announcementSchema = new mongoose.Schema({

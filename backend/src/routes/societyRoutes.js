@@ -7,8 +7,10 @@ import {
   deleteAdminResource,
   getAdminSocietyContent,
   getPublicActivity,
+  getPublicActivities,
   getPublicEvent,
   getPublicEvents,
+  getPublicGallery,
   getPublicSociety,
   listAdminResource,
   updateAdminResource,
@@ -24,9 +26,11 @@ const upload = multer({
 });
 
 router.get('/', getPublicSociety);
+router.get('/activities', getPublicActivities);
 router.get('/activities/:slug', getPublicActivity);
 router.get('/events', getPublicEvents);
 router.get('/events/:slug', getPublicEvent);
+router.get('/gallery', getPublicGallery);
 
 router.use('/admin', requireAuth, requireAdmin);
 router.get('/admin', getAdminSocietyContent);

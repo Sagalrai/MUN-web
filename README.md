@@ -49,6 +49,16 @@ The public website reads the active conference configuration from the API. Regis
 
 Image uploads require Cloudinary credentials. If no logo is uploaded, the existing QRMUN logo remains as a visual fallback.
 
+## Society website and events
+
+The public root (`/`) is the Parivartan Society website. Its About, History, Activities, Team, Gallery, and Events pages read published content from the society API. Administrators can edit the society profile and manage this content from **Society content** in the dashboard. Draft or unpublished records remain hidden from public endpoints.
+
+Use the Events editor for general society programs such as workshops and youth summits. Add start/end times, venue, fee, registration window, contact details, and an optional registration URL. The public listing is at `/events`; each event has a detail page at `/events/<slug>`. Registration buttons only appear during the configured registration window.
+
+MUN editions remain Conference records and are not duplicated as general events. The society homepage can feature a conference or a general event, and the public MUN pages are available at `/mun` for the active edition and `/mun/<slug>` for a specific edition. The MUN page continues to use that edition's branding, registration state, committees, dates, venue, announcements, and contact details.
+
+Use **Society content** to upload profile, board, activity, gallery, event, and featured-initiative images. Configure Cloudinary in the backend environment as described in [DEPLOYMENT.md](./DEPLOYMENT.md). For an initiative banner, select a conference or published event as its destination, or provide an HTTPS/HTTP URL.
+
 ## Data separation and access
 
 Conference-scoped collections use a `conferenceId` reference: delegates, registrations, payments, volunteers, OCs, expenses, and orientation reports. Payments are linked to both their registration and its conference. Email uniqueness is enforced per conference where appropriate, while globally unique delegate IDs remain stable for legacy QR links.

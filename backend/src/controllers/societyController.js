@@ -53,6 +53,7 @@ const reportError = (res, error) => {
     return res.status(400).json({ message: error.message });
   }
   if (error?.code === 11000) return res.status(409).json({ message: 'A record with that value already exists' });
+  console.error(error);
   return res.status(500).json({ message: 'Unable to save society content' });
 };
 
@@ -64,22 +65,33 @@ const safeHttpUrl = (value) => {
     return false;
   }
 };
+const safeRegistrationUrl = (value) => !value || (typeof value === 'string' && ((value.startsWith('/') && !value.startsWith('//')) || safeHttpUrl(value)));
+const validateProfileLinks = (data) => {
+  const links = [
+    data.contact?.website,
+    ...Object.values(data.socialLinks || {}),
+  ];
+  return links.every(safeHttpUrl) ? null : 'Website and social links must use http or https';
+};
 
 const validateInitiative = async (data) => {
   if (data.targetType === 'conference') {
+    if (!data.targetSlug) return 'Choose a conference edition';
     const conference = await Conference.findOne({ slug: data.targetSlug, status: { $ne: 'draft' } }).select('_id');
     return conference ? null : 'Choose a published conference edition';
   }
   if (data.targetType === 'event') {
+    if (!data.targetSlug) return 'Choose an event';
     const event = await Event.findOne({ slug: data.targetSlug, status: 'published' }).select('_id');
     return event ? null : 'Choose a published event';
   }
+  if (data.targetType === 'url' && !data.targetUrl) return 'Enter a destination URL';
   if (data.targetType === 'url' && !safeHttpUrl(data.targetUrl)) return 'Initiative links must use http or https';
   return null;
 };
 
 export const getPublicSociety = async (req, res) => {
-  const [profile, board, history, activities, gallery, initiatives, activeConference] = await Promise.all([
+  const [profile, board, history, activities, gallery, initiatives, activeConference, pastConferences] = await Promise.all([
     SocietyProfile.findOne({ key: 'parivartan' }).select(publicProfileFields).lean(),
     BoardMember.find({ published: true }).sort({ order: 1, name: 1 }).select('name position responsibility biography photo order').lean(),
     HistoryMilestone.find({ published: true }).sort({ date: 1, order: 1 }).select('title date description photo order').lean(),
@@ -87,6 +99,7 @@ export const getPublicSociety = async (req, res) => {
     GalleryItem.find({ published: true }).sort({ order: 1, date: -1 }).limit(12).select('image caption category eventName date order').lean(),
     FeaturedInitiative.find({ published: true }).sort({ order: 1, createdAt: 1 }).select('eyebrow title description image targetType targetSlug targetUrl order').lean(),
     Conference.findOne({ status: 'active' }).sort({ year: -1, edition: -1 }).select(publicConferenceFields).lean(),
+    Conference.find({ status: { $in: ['completed', 'archived'] } }).sort({ year: -1, edition: -1 }).select('name shortName slug year edition tagline startDate venue coverImage').lean(),
   ]);
   const resolvedInitiatives = await Promise.all(initiatives.map(async (initiative) => {
     if (initiative.targetType === 'conference') {
@@ -129,6 +142,7 @@ export const getPublicSociety = async (req, res) => {
     activities,
     gallery,
     initiatives: resolvedInitiatives,
+    pastConferences,
   });
 };
 
@@ -139,11 +153,53 @@ export const getPublicActivity = async (req, res) => {
   res.json(activity);
 };
 
+export const getPublicActivities = async (req, res) => {
+  const activities = await Activity.find({ status: 'published' })
+    .sort({ order: 1, date: -1 })
+    .select('title slug category excerpt description date coverImage createdAt');
+  res.json(activities);
+};
+
+export const getPublicGallery = async (req, res) => {
+  const filter = { published: true };
+  if (req.query.category) filter.category = req.query.category;
+  const items = await GalleryItem.find(filter).sort({ order: 1, date: -1 }).select('image caption category eventName date order');
+  res.json(items);
+};
+
 export const getPublicEvents = async (req, res) => {
-  const events = await Event.find({ status: { $in: ['published', 'completed'] } })
-    .sort({ featured: -1, order: 1, startsAt: 1 })
-    .select('name slug category edition year description startsAt endsAt venue location registrationOpensAt registrationClosesAt registrationFee coverImage status featured registrationUrl contact');
-  res.json(events);
+  const [events, conferences] = await Promise.all([
+    Event.find({ status: { $in: ['published', 'completed'] } })
+      .sort({ featured: -1, order: 1, startsAt: 1 })
+      .select('name slug category edition year description startsAt endsAt venue location registrationOpensAt registrationClosesAt registrationFee coverImage status featured registrationUrl contact'),
+    Conference.find({ status: { $in: ['upcoming', 'active', 'completed', 'archived'] } })
+      .sort({ year: -1, edition: -1 })
+      .select('name slug shortName edition year description startDate endDate venue registrationFee coverImage status registrationOpen registrationDeadline contact'),
+  ]);
+  const munEvents = conferences.map((conference) => ({
+    ...conference.toObject(),
+    category: 'mun',
+    startsAt: conference.startDate,
+    endsAt: conference.endDate,
+    location: conference.venue,
+    registrationOpensAt: null,
+    registrationClosesAt: conference.registrationDeadline,
+    registrationUrl: null,
+    href: `/mun/${encodeURIComponent(conference.slug)}`,
+  }));
+  const allEvents = [...events.map((event) => ({ ...event.toObject(), href: `/events/${encodeURIComponent(event.slug)}` })), ...munEvents];
+  const now = Date.now();
+  allEvents.sort((a, b) => {
+    const featuredOrder = Number(Boolean(b.featured)) - Number(Boolean(a.featured));
+    if (featuredOrder) return featuredOrder;
+    const aStart = a.startsAt ? new Date(a.startsAt).getTime() : Number.MAX_SAFE_INTEGER;
+    const bStart = b.startsAt ? new Date(b.startsAt).getTime() : Number.MAX_SAFE_INTEGER;
+    const aPast = (a.endsAt ? new Date(a.endsAt).getTime() : aStart) < now;
+    const bPast = (b.endsAt ? new Date(b.endsAt).getTime() : bStart) < now;
+    if (aPast !== bPast) return Number(aPast) - Number(bPast);
+    return aPast ? bStart - aStart : aStart - bStart;
+  });
+  res.json(allEvents);
 };
 
 export const getPublicEvent = async (req, res) => {
@@ -167,10 +223,13 @@ export const getAdminSocietyContent = async (req, res) => {
 };
 
 export const updateSocietyProfile = async (req, res) => {
+  const data = pick(req.body, editableProfileFields);
+  const linkError = validateProfileLinks(data);
+  if (linkError) return res.status(400).json({ message: linkError });
   try {
     const profile = await SocietyProfile.findOneAndUpdate(
       { key: 'parivartan' },
-      { $set: pick(req.body, editableProfileFields), $setOnInsert: { key: 'parivartan' } },
+      { $set: data, $setOnInsert: { key: 'parivartan' } },
       { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
     );
     res.json(profile);
@@ -194,6 +253,9 @@ export const createAdminResource = async (req, res) => {
     const message = await validateInitiative(data);
     if (message) return res.status(400).json({ message });
   }
+  if (req.params.resource === 'events' && !safeRegistrationUrl(data.registrationUrl)) {
+    return res.status(400).json({ message: 'Registration links must be relative paths or use http or https' });
+  }
   try {
     res.status(201).json(await Model.create(data));
   } catch (error) {
@@ -208,6 +270,9 @@ export const updateAdminResource = async (req, res) => {
   if (req.params.resource === 'initiatives') {
     const message = await validateInitiative(data);
     if (message) return res.status(400).json({ message });
+  }
+  if (req.params.resource === 'events' && !safeRegistrationUrl(data.registrationUrl)) {
+    return res.status(400).json({ message: 'Registration links must be relative paths or use http or https' });
   }
   try {
     const record = await Model.findByIdAndUpdate(

@@ -1,0 +1,373 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Pencil, Plus, Save, Trash2, X } from 'lucide-react'
+import { api } from './api'
+
+const resourceTabs = [
+  ['board', 'Board'],
+  ['history', 'History'],
+  ['activities', 'Activities'],
+  ['gallery', 'Gallery'],
+  ['initiatives', 'Featured initiatives'],
+  ['events', 'Events'],
+]
+
+const resourceFields = {
+  board: [
+    ['name', 'Full name', 'text', true], ['position', 'Position', 'text', true],
+    ['responsibility', 'Responsibilities', 'textarea'], ['biography', 'Short biography', 'textarea'],
+    ['order', 'Display order', 'number'], ['published', 'Published', 'checkbox'],
+  ],
+  history: [
+    ['title', 'Milestone title', 'text', true], ['date', 'Date', 'date'],
+    ['description', 'Description', 'textarea', true], ['order', 'Display order', 'number'],
+    ['published', 'Published', 'checkbox'],
+  ],
+  activities: [
+    ['title', 'Activity title', 'text', true], ['slug', 'Page slug', 'text'],
+    ['category', 'Category', 'text'], ['excerpt', 'Short summary', 'textarea'],
+    ['description', 'Description / article text', 'textarea'], ['date', 'Date', 'date'],
+    ['order', 'Display order', 'number'], ['status', 'Publication status', 'select', true, ['draft', 'published']],
+  ],
+  gallery: [
+    ['caption', 'Caption', 'text'], ['category', 'Category', 'text'], ['eventName', 'Event name', 'text'],
+    ['date', 'Date', 'date'], ['order', 'Display order', 'number'], ['published', 'Published', 'checkbox'],
+  ],
+  events: [
+    ['name', 'Event name', 'text', true], ['slug', 'Page slug', 'text', true],
+    ['category', 'Category', 'select', true, ['workshop', 'debate', 'youth-summit', 'leadership-program', 'other']],
+    ['edition', 'Edition', 'text'], ['year', 'Year', 'number'], ['description', 'Description', 'textarea'],
+    ['startsAt', 'Starts at', 'datetime-local'], ['endsAt', 'Ends at', 'datetime-local'],
+    ['registrationOpensAt', 'Registration opens', 'datetime-local'], ['registrationClosesAt', 'Registration closes', 'datetime-local'],
+    ['venue', 'Venue', 'text'], ['location', 'Location', 'text'], ['registrationFee', 'Fee', 'number'],
+    ['registrationUrl', 'Registration URL or path', 'url'], ['contactEmail', 'Contact email', 'email'],
+    ['contactPhone', 'Contact phone', 'text'], ['order', 'Display order', 'number'],
+    ['featured', 'Feature on event listing', 'checkbox'], ['status', 'Publication status', 'select', true, ['draft', 'published', 'completed', 'cancelled']],
+  ],
+  initiatives: [
+    ['eyebrow', 'Banner label', 'text'], ['title', 'Initiative title', 'text', true],
+    ['description', 'Banner description', 'textarea'], ['targetType', 'Destination type', 'select', true, ['conference', 'event', 'url']],
+    ['targetSlug', 'Conference or event slug', 'text'], ['targetUrl', 'Destination URL', 'url'],
+    ['order', 'Display order', 'number'], ['published', 'Visible on home page', 'checkbox'],
+  ],
+}
+
+const profileDefaults = {
+  name: 'Parivartan Society',
+  shortName: 'Parivartan',
+  tagline: '',
+  introduction: '',
+  mission: '',
+  vision: '',
+  objectives: '',
+  values: '',
+  logo: '',
+  heroImage: '',
+  contactEmail: '',
+  contactPhone: '',
+  contactAddress: '',
+  contactWebsite: '',
+  instagram: '',
+  facebook: '',
+  linkedin: '',
+  youtube: '',
+}
+
+function toInputDate(value, dateTime = false) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString()
+  return local.slice(0, dateTime ? 16 : 10)
+}
+
+function profileToForm(profile = {}) {
+  return {
+    ...profileDefaults,
+    ...profile,
+    objectives: (profile.objectives || []).join('\n'),
+    values: (profile.values || []).join('\n'),
+    contactEmail: profile.contact?.email || '',
+    contactPhone: profile.contact?.phone || '',
+    contactAddress: profile.contact?.address || '',
+    contactWebsite: profile.contact?.website || '',
+    instagram: profile.socialLinks?.instagram || '',
+    facebook: profile.socialLinks?.facebook || '',
+    linkedin: profile.socialLinks?.linkedin || '',
+    youtube: profile.socialLinks?.youtube || '',
+  }
+}
+
+function recordToForm(resource, record = {}) {
+  const form = {}
+  for (const [field, , type, , choices] of resourceFields[resource]) {
+    form[field] = record[field] ?? (
+      type === 'checkbox' ? false
+        : type === 'select' ? (resource === 'events' && field === 'status' ? 'draft' : choices[0])
+          : type === 'number' ? 0
+            : ''
+    )
+    if (type === 'date' || type === 'datetime-local') form[field] = toInputDate(record[field], type === 'datetime-local')
+    if (type === 'checkbox') form[field] = Boolean(record[field])
+  }
+  if (resource === 'events') {
+    form.contactEmail = record.contact?.email || ''
+    form.contactPhone = record.contact?.phone || ''
+  }
+  return form
+}
+
+function profilePayload(form) {
+  return {
+    name: form.name,
+    shortName: form.shortName,
+    tagline: form.tagline,
+    introduction: form.introduction,
+    mission: form.mission,
+    vision: form.vision,
+    objectives: form.objectives.split('\n').map((item) => item.trim()).filter(Boolean),
+    values: form.values.split('\n').map((item) => item.trim()).filter(Boolean),
+    logo: form.logo,
+    logoPublicId: form.logoPublicId || '',
+    heroImage: form.heroImage,
+    heroImagePublicId: form.heroImagePublicId || '',
+    contact: { email: form.contactEmail, phone: form.contactPhone, address: form.contactAddress, website: form.contactWebsite },
+    socialLinks: { instagram: form.instagram, facebook: form.facebook, linkedin: form.linkedin, youtube: form.youtube },
+  }
+}
+
+function recordPayload(resource, form) {
+  const result = { ...form }
+  delete result._id
+  delete result.__v
+  delete result.createdAt
+  delete result.updatedAt
+  if (resource === 'events') {
+    result.contact = { email: form.contactEmail || '', phone: form.contactPhone || '' }
+    delete result.contactEmail
+    delete result.contactPhone
+    for (const field of ['startsAt', 'endsAt', 'registrationOpensAt', 'registrationClosesAt']) {
+      result[field] = form[field] || null
+    }
+    if (form.year) result.year = Number(form.year)
+    if (form.registrationFee !== '' && form.registrationFee !== undefined) result.registrationFee = Number(form.registrationFee)
+    result.order = Number(form.order || 0)
+  }
+  if (resource === 'history' || resource === 'activities' || resource === 'gallery') result.date = form.date || null
+  if (resource === 'board' || resource === 'history' || resource === 'activities' || resource === 'gallery' || resource === 'initiatives') {
+    result.order = Number(form.order || 0)
+  }
+  if (resource === 'activities' && !form.slug) {
+    result.slug = form.title.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  }
+  return result
+}
+
+function EditorField({ label, type, required, choices, value, onChange }) {
+  if (type === 'checkbox') return <label className="check-row"><input type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} />{label}</label>
+  if (type === 'textarea') return <label>{label}<textarea required={required} value={value || ''} rows={4} onChange={(event) => onChange(event.target.value)} /></label>
+  if (type === 'select') return <label>{label}<select required={required} value={value || ''} onChange={(event) => onChange(event.target.value)}><option value="">Choose one</option>{choices.map((choice) => <option value={choice} key={choice}>{choice.replaceAll('-', ' ')}</option>)}</select></label>
+  return <label>{label}<input required={required} type={type} value={value ?? ''} onChange={(event) => onChange(event.target.value)} /></label>
+}
+
+function AssetPicker({ label, current, onChange, multiple = false }) {
+  return <label>{label}{current && !multiple && <img className="society-admin-preview" src={current} alt="" />}<input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple={multiple} onChange={(event) => { onChange(multiple ? [...event.target.files] : event.target.files[0] || null); event.target.value = '' }} /></label>
+}
+
+function SocietyManagementPage({ notify }) {
+  const [content, setContent] = useState(null)
+  const [conferences, setConferences] = useState([])
+  const [tab, setTab] = useState('profile')
+  const [record, setRecord] = useState(null)
+  const [form, setForm] = useState(profileDefaults)
+  const [asset, setAsset] = useState(null)
+  const [galleryAssets, setGalleryAssets] = useState([])
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(async (initializeProfile = false) => {
+    try {
+      const next = await api('/society/admin')
+      setContent(next)
+      if (initializeProfile) setForm(profileToForm(next.profile))
+      setError('')
+    } catch (loadError) {
+      setError(loadError.message)
+    }
+  }, [])
+  useEffect(() => {
+    const timer = window.setTimeout(() => { load(true) }, 0)
+    return () => window.clearTimeout(timer)
+  }, [load])
+  useEffect(() => {
+    if (tab !== 'initiatives') return
+    api('/conferences').then(setConferences).catch((loadError) => setError(loadError.message))
+  }, [tab])
+
+  const changeTab = (next) => {
+    setTab(next)
+    setRecord(null)
+    setAsset(null)
+    setGalleryAssets([])
+    setForm(next === 'profile' ? profileToForm(content?.profile) : {})
+    setError('')
+  }
+
+  const edit = (item) => {
+    setRecord(item)
+    setForm(tab === 'profile' ? profileToForm(item) : recordToForm(tab, item))
+    setAsset(null)
+    setGalleryAssets([])
+    setError('')
+  }
+
+  const uploadOne = async (file, folder) => {
+    const body = new FormData()
+    body.append('image', file)
+    body.append('folder', folder)
+    return api('/society/admin/assets', { method: 'POST', body })
+  }
+
+  const save = async (event) => {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    try {
+      let payload
+      if (tab === 'profile') {
+        const next = { ...form }
+        if (asset?.logo) {
+          const image = await uploadOne(asset.logo, 'society')
+          next.logo = image.url
+          next.logoPublicId = image.publicId
+        }
+        if (asset?.heroImage) {
+          const image = await uploadOne(asset.heroImage, 'society')
+          next.heroImage = image.url
+          next.heroImagePublicId = image.publicId
+        }
+        payload = profilePayload(next)
+        const saved = await api('/society/admin/profile', { method: 'PUT', body: JSON.stringify(payload) })
+        setContent((current) => ({ ...current, profile: saved }))
+      } else {
+        payload = recordPayload(tab, form)
+        if (asset) {
+          const folder = tab === 'board' || tab === 'history' ? tab : tab === 'initiatives' ? 'initiatives' : tab === 'gallery' ? 'gallery' : tab === 'events' ? 'events' : 'activities'
+          const image = await uploadOne(asset, folder)
+          if (tab === 'board' || tab === 'history') {
+            payload.photo = image.url
+            payload.photoPublicId = image.publicId
+          } else if (tab === 'gallery') {
+            payload.image = image.url
+            payload.imagePublicId = image.publicId
+          } else if (tab === 'initiatives') {
+            payload.image = image.url
+            payload.imagePublicId = image.publicId
+          } else {
+            payload.coverImage = image.url
+            payload.coverImagePublicId = image.publicId
+          }
+        }
+        if (tab === 'events' && galleryAssets.length) {
+          const uploaded = await Promise.all(galleryAssets.map((file) => uploadOne(file, 'events')))
+          payload.gallery = [...(record?.gallery || []), ...uploaded.map((image) => ({ url: image.url, publicId: image.publicId, caption: '' }))]
+        }
+        if (tab === 'gallery' && galleryAssets.length) {
+          const uploaded = await Promise.all(galleryAssets.map((file) => uploadOne(file, 'gallery')))
+          const collection = (content?.gallery || []).concat(uploaded.map((image) => ({
+            image: image.url,
+            imagePublicId: image.publicId,
+            caption: '',
+            category: form.category || '',
+            eventName: form.eventName || '',
+            date: form.date || null,
+            order: Number(form.order || 0),
+            published: Boolean(form.published),
+          })))
+          await Promise.all(collection.slice(-uploaded.length).map((item) => api('/society/admin/gallery', { method: 'POST', body: JSON.stringify(item) })))
+          setGalleryAssets([])
+          setRecord(null)
+          setForm({})
+          notify('Gallery images uploaded')
+          await load()
+          return
+        }
+        const path = `/society/admin/${tab}${record ? `/${record._id}` : ''}`
+        const saved = await api(path, { method: record ? 'PUT' : 'POST', body: JSON.stringify(payload) })
+        notify(record ? 'Content updated' : 'Content added')
+        setRecord(null)
+        setForm({})
+        await load()
+        return saved
+      }
+      notify('Society information saved')
+      setRecord(null)
+      setAsset(null)
+      await load()
+    } catch (saveError) {
+      setError(saveError.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const remove = async (item) => {
+    if (!window.confirm(`Remove "${item.name || item.title || item.caption || 'this item'}"?`)) return
+    try {
+      await api(`/society/admin/${tab}/${item._id}`, { method: 'DELETE' })
+      notify('Content removed')
+      await load()
+    } catch (deleteError) {
+      setError(deleteError.message)
+    }
+  }
+
+  const update = (key, value) => setForm((current) => ({ ...current, [key]: value }))
+  const recordList = tab === 'profile' ? [] : content?.[tab] || []
+  const imageField = tab === 'board' || tab === 'history' ? 'photo' : tab === 'gallery' ? 'image' : tab === 'initiatives' ? 'image' : 'coverImage'
+
+  return <div className="page-content society-admin-page">
+    <div className="section-heading"><div><p className="eyebrow">Organization content</p><h1>Society management</h1><p className="heading-description">Manage what visitors see across Parivartan Society pages.</p></div></div>
+    <div className="society-admin-tabs">{[['profile', 'Society information'], ...resourceTabs].map(([key, label]) => <button className={tab === key ? 'active' : ''} key={key} onClick={() => changeTab(key)}>{label}</button>)}</div>
+    {error && <p className="message error">{error}</p>}
+    {tab !== 'profile' && <section className="surface society-admin-list">
+      <div className="surface-heading"><div><p className="eyebrow">Published and draft content</p><h2>{resourceTabs.find(([key]) => key === tab)?.[1]}</h2></div><button className="button button-primary" onClick={() => edit(null)}><Plus size={15} />Add item</button></div>
+      {recordList.length ? recordList.map((item) => <article className="society-admin-row" key={item._id}>
+        <div>{item[imageField] && <img src={item[imageField]} alt="" />}<span><strong>{item.name || item.title || item.caption || item.image || 'Untitled item'}</strong><small>{item.position || item.category || item.status || (item.published ? 'Published' : 'Hidden')}</small></span></div>
+        <span className="society-admin-actions"><button className="row-action" title="Edit" onClick={() => edit(item)}><Pencil size={15} /></button><button className="row-action danger" title="Delete" onClick={() => remove(item)}><Trash2 size={15} /></button></span>
+      </article>) : <p className="society-empty">No content has been added here yet.</p>}
+    </section>}
+
+    {(tab === 'profile' || record !== null || (tab !== 'profile' && record === null && Object.keys(form).length > 0)) && <section className="surface society-editor">
+      <div className="surface-heading"><div><p className="eyebrow">{tab === 'profile' ? 'Organization profile' : record ? 'Edit content' : 'New content'}</p><h2>{tab === 'profile' ? 'Society information' : record ? 'Edit item' : 'Add item'}</h2></div>{tab !== 'profile' && <button className="icon-button" onClick={() => { setRecord(null); setForm({}); setAsset(null); setGalleryAssets([]) }} aria-label="Close editor"><X size={17} /></button>}</div>
+      {tab === 'profile' ? <form className="report-form" onSubmit={save}>
+        {[
+          ['name', 'Organization name', 'text'], ['shortName', 'Short name', 'text'], ['tagline', 'Tagline', 'text'],
+          ['introduction', 'Introduction', 'textarea'], ['mission', 'Mission', 'textarea'], ['vision', 'Vision', 'textarea'],
+          ['objectives', 'Objectives (one per line)', 'textarea'], ['values', 'Values (one per line)', 'textarea'],
+          ['contactEmail', 'Contact email', 'email'], ['contactPhone', 'Contact phone', 'text'],
+          ['contactAddress', 'Address', 'text'], ['contactWebsite', 'Website', 'url'],
+          ['instagram', 'Instagram URL', 'url'], ['facebook', 'Facebook URL', 'url'],
+          ['linkedin', 'LinkedIn URL', 'url'], ['youtube', 'YouTube URL', 'url'],
+        ].map(([key, label, type]) => <EditorField key={key} field={key} label={label} type={type} value={form[key]} onChange={(value) => update(key, value)} />)}
+        <AssetPicker label="Organization logo" current={form.logo} onChange={(file) => setAsset((current) => ({ ...current, logo: file }))} />
+        <AssetPicker label="Homepage hero image" current={form.heroImage} onChange={(file) => setAsset((current) => ({ ...current, heroImage: file }))} />
+        <button className="button button-primary full-field" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving...' : 'Save society information'}</button>
+      </form> : <form className="report-form" onSubmit={save}>
+        {resourceFields[tab].filter(([field]) => tab !== 'initiatives' || (form.targetType === 'url' ? field !== 'targetSlug' : field !== 'targetUrl')).map(([field, label, type, required, choices]) => {
+          if (tab === 'initiatives' && field === 'targetSlug') {
+            const options = form.targetType === 'conference'
+              ? conferences.map((item) => [item.slug, `${item.name} · ${item.year}`])
+              : (content?.events || []).filter((item) => item.status === 'published').map((item) => [item.slug, item.name])
+            return <label key={field}>Destination item<select required value={form.targetSlug || ''} onChange={(event) => update(field, event.target.value)}><option value="">Choose destination</option>{options.map(([value, name]) => <option value={value} key={value}>{name}</option>)}</select></label>
+          }
+          return <EditorField key={field} field={field} label={label} type={type} required={required} choices={choices} value={form[field]} onChange={(value) => update(field, value)} />
+        })}
+        <AssetPicker label={tab === 'board' || tab === 'history' ? 'Photograph' : tab === 'gallery' ? 'Gallery image' : tab === 'initiatives' ? 'Initiative image' : 'Cover image'} current={form[imageField]} multiple={tab === 'gallery'} onChange={(file) => tab === 'gallery' && Array.isArray(file) ? setGalleryAssets(file) : setAsset(file)} />
+        {tab === 'events' && <AssetPicker label="Add gallery images" multiple onChange={setGalleryAssets} />}
+        <button className="button button-primary full-field" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving...' : record ? 'Save changes' : 'Add content'}</button>
+      </form>}
+    </section>}
+  </div>
+}
+
+export default SocietyManagementPage
