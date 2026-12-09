@@ -84,10 +84,8 @@ function SocietyHome() {
   const { data, error, loading } = useResource('/society')
   const { profile, board, history, activities, gallery, initiatives } = data || emptySociety
   const featured = initiatives?.[0]
-  const homepagePhotos = [profile.homePhoto1, profile.homePhoto2, profile.homePhoto3].filter(Boolean)
-  const heroPhoto = profile.heroImage || homepagePhotos[0] || featured?.image || gallery?.find((item) => item.image)?.image || activities?.find((item) => item.coverImage)?.coverImage || ''
-  const heroPhotoAlt = profile.heroImage ? profile.name : gallery?.find((item) => item.image)?.caption || featured?.title || 'Parivartan Society community'
-  const boardPhotos = board?.filter((member) => member.photo).slice(0, 5) || []
+  const heroPhoto = profile.homePhoto1 || profile.heroImage || featured?.image || gallery?.find((item) => item.image)?.image || activities?.find((item) => item.coverImage)?.coverImage || ''
+  const heroPhotoAlt = profile.homePhoto1 || profile.heroImage ? profile.name : gallery?.find((item) => item.image)?.caption || featured?.title || 'Parivartan Society community'
   const thumbnails = gallery?.filter((item) => item.image && item.image !== heroPhoto).slice(0, 6) || []
   return <SiteFrame profile={profile}>
     <ContentState loading={loading} error={error}>
@@ -103,27 +101,27 @@ function SocietyHome() {
                 <Link className="society-home-secondary" to="/about">Our story <ArrowUpRight size={16} /></Link>
               </div>
               <div className="society-home-highlights">
-                <div><span className="society-highlight-icon"><Users size={19} /></span><span><strong>{board?.length ?? 0}</strong><small>board members</small></span></div>
+                <div><span className="society-highlight-icon"><CalendarDays size={19} /></span><span><strong>{activities?.length ?? 0}</strong><small>projects and activities</small></span></div>
                 <div><span className="society-highlight-icon"><CalendarDays size={18} /></span><span><strong>{initiatives?.length ?? 0}</strong><small>featured initiatives</small></span></div>
               </div>
             </div>
             <div className="society-home-collage" aria-label="Parivartan Society community highlights">
               <article className="society-home-photo">
-                {homepagePhotos.length > 1
-                  ? <div className="society-home-admin-photos">{homepagePhotos.map((photo, index) => <img src={photo} alt={`${profile.name} homepage photo ${index + 1}`} key={`${photo}-${index}`} />)}</div>
-                  : heroPhoto
-                    ? <img src={heroPhoto} alt={heroPhotoAlt} />
+                {heroPhoto
+                  ? <img src={heroPhoto} alt={heroPhotoAlt} />
                   : <div className="society-home-photo-placeholder"><span>PARIVARTAN<br />SOCIETY</span></div>}
                 <div className="society-home-photo-caption"><span>{featured?.eyebrow || 'Parivartan Society'}</span><strong>{featured?.title || 'Events and projects from our community.'}</strong></div>
               </article>
-              <article className="society-home-people-card">
-                <div className="society-home-avatars">
-                  {boardPhotos.length ? boardPhotos.map((member) => <img src={member.photo} alt="" key={member._id} />) : board?.slice(0, 5).map((member) => <span key={member._id}>{member.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2)}</span>)}
-                </div>
-                <strong>{board?.length ?? 0}</strong>
-                <span>Current board members</span>
-              </article>
-              <article className="society-home-purpose-card"><span className="society-purpose-icon"><CalendarDays size={20} /></span><strong>What we do</strong><span>Model UN, events, and student projects.</span></article>
+              <Link className={`society-home-people-card society-home-explore-card${profile.homePhoto2 ? ' has-photo' : ''}`} to="/events">
+                {profile.homePhoto2 && <img className="society-home-card-photo" src={profile.homePhoto2} alt="" />}
+                <strong>Explore events</strong>
+                <span>Model UN, workshops, and community projects.</span>
+                <span className="society-home-card-link">See what’s coming <ArrowRight size={14} /></span>
+              </Link>
+              <Link className={`society-home-purpose-card${profile.homePhoto3 ? ' has-photo' : ''}`} to="/activities">
+                {profile.homePhoto3 && <img className="society-home-card-photo" src={profile.homePhoto3} alt="" />}
+                {!profile.homePhoto3 && <span className="society-purpose-icon"><CalendarDays size={20} /></span>}<strong>Our projects</strong><span>See the work students are building together.</span>
+              </Link>
               <div className="society-home-thumbnails">
                 {thumbnails.length ? thumbnails.map((item) => <img src={item.image} alt={item.caption || item.eventName || 'Parivartan Society event'} key={item._id} />) : <div className="society-home-thumbnail-note">Events <span>·</span> Conferences <span>·</span> Community projects</div>}
               </div>

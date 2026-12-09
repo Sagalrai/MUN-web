@@ -178,7 +178,7 @@ function EditorField({ label, type, required, choices, value, onChange }) {
   return <label>{label}<input required={required} type={type} value={value ?? ''} onChange={(event) => onChange(event.target.value)} /></label>
 }
 
-function AssetPicker({ label, current, onChange, multiple = false }) {
+function AssetPicker({ label, current, onChange, onRemove, multiple = false }) {
   const [selected, setSelected] = useState(null)
   const [preview, setPreview] = useState('')
   useEffect(() => {
@@ -187,7 +187,7 @@ function AssetPicker({ label, current, onChange, multiple = false }) {
     setPreview(url)
     return () => URL.revokeObjectURL(url)
   }, [selected, multiple])
-  return <label>{label}{(preview || current) && !multiple && <img className="society-admin-preview" src={preview || current} alt="Selected image preview" />}<input type="file" accept="image/jpeg,image/png,image/webp" multiple={multiple} onChange={(event) => { const files = [...event.target.files]; const file = multiple ? files : files[0] || null; setSelected(multiple ? null : file); onChange(file); event.target.value = '' }} />{selected && <small className="society-upload-selected">Selected: {selected.name}</small>}</label>
+  return <div className="society-asset-picker"><label>{label}{(preview || current) && !multiple && <img className="society-admin-preview" src={preview || current} alt="Selected image preview" />}<input type="file" accept="image/jpeg,image/png,image/webp" multiple={multiple} onChange={(event) => { const files = [...event.target.files]; const file = multiple ? files : files[0] || null; setSelected(multiple ? null : file); onChange(file); event.target.value = '' }} />{selected && <small className="society-upload-selected">Selected: {selected.name}</small>}</label>{current && onRemove && <button className="button button-quiet society-remove-image" type="button" onClick={() => { setSelected(null); onRemove() }}>Remove photo</button>}</div>
 }
 
 function SocietyManagementPage({ notify }) {
@@ -346,6 +346,11 @@ function SocietyManagementPage({ notify }) {
   }
 
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }))
+  const removeProfilePhoto = (key) => {
+    update(key, '')
+    update(`${key}PublicId`, '')
+    setAsset((current) => { const next = { ...current }; delete next[key]; return next })
+  }
   const recordList = tab === 'profile' ? [] : content?.[tab] || []
   const imageField = tab === 'board' || tab === 'history' ? 'photo' : tab === 'gallery' ? 'image' : tab === 'initiatives' ? 'image' : 'coverImage'
 
@@ -373,11 +378,11 @@ function SocietyManagementPage({ notify }) {
           ['instagram', 'Instagram URL', 'url'], ['facebook', 'Facebook URL', 'url'],
           ['linkedin', 'LinkedIn URL', 'url'], ['youtube', 'YouTube URL', 'url'],
         ].map(([key, label, type]) => <EditorField key={key} field={key} label={label} type={type} value={form[key]} onChange={(value) => update(key, value)} />)}
-        <AssetPicker label="Organization logo" current={form.logo} onChange={(file) => setAsset((current) => ({ ...current, logo: file }))} />
-        <AssetPicker label="Homepage hero image" current={form.heroImage} onChange={(file) => setAsset((current) => ({ ...current, heroImage: file }))} />
-        <AssetPicker label="Homepage photo 1" current={form.homePhoto1} onChange={(file) => setAsset((current) => ({ ...current, homePhoto1: file }))} />
-        <AssetPicker label="Homepage photo 2" current={form.homePhoto2} onChange={(file) => setAsset((current) => ({ ...current, homePhoto2: file }))} />
-        <AssetPicker label="Homepage photo 3" current={form.homePhoto3} onChange={(file) => setAsset((current) => ({ ...current, homePhoto3: file }))} />
+        <AssetPicker label="Organization logo" current={form.logo} onChange={(file) => setAsset((current) => ({ ...current, logo: file }))} onRemove={() => removeProfilePhoto('logo')} />
+        <AssetPicker label="Homepage hero image" current={form.heroImage} onChange={(file) => setAsset((current) => ({ ...current, heroImage: file }))} onRemove={() => removeProfilePhoto('heroImage')} />
+        <AssetPicker label="Homepage photo 1 (main image)" current={form.homePhoto1} onChange={(file) => setAsset((current) => ({ ...current, homePhoto1: file }))} onRemove={() => removeProfilePhoto('homePhoto1')} />
+        <AssetPicker label="Homepage photo 2 (events card)" current={form.homePhoto2} onChange={(file) => setAsset((current) => ({ ...current, homePhoto2: file }))} onRemove={() => removeProfilePhoto('homePhoto2')} />
+        <AssetPicker label="Homepage photo 3 (projects card)" current={form.homePhoto3} onChange={(file) => setAsset((current) => ({ ...current, homePhoto3: file }))} onRemove={() => removeProfilePhoto('homePhoto3')} />
         <button className="button button-primary full-field" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving...' : 'Save society information'}</button>
       </form> : <form className="report-form" onSubmit={save}>
         {resourceFields[tab].filter(([field]) => tab !== 'initiatives' || (form.targetType === 'url' ? field !== 'targetSlug' : field !== 'targetUrl')).map(([field, label, type, required, choices]) => {
