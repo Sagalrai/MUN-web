@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Route, Routes, useParams } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, CalendarDays, MapPin } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CalendarDays, Mail, MapPin, Phone, Sparkles, Users } from 'lucide-react'
 import { api } from './api'
 import './SocietySite.css'
 
@@ -31,16 +31,27 @@ function SiteFrame({ profile = emptySociety.profile, children }) {
   const socialLinks = Object.entries(contentProfile.socialLinks || {}).filter(([, url]) => safeExternalHref(url))
   const website = safeExternalHref(contentProfile.contact?.website)
   return <div className="society-site">
+    <div className="society-utility">
+      <div className="society-utility-inner">
+        <div className="society-utility-contact">
+          {contentProfile.contact?.phone && <a href={`tel:${contentProfile.contact.phone}`}><Phone size={13} />{contentProfile.contact.phone}</a>}
+          {contentProfile.contact?.email && <a href={`mailto:${contentProfile.contact.email}`}><Mail size={13} />{contentProfile.contact.email}</a>}
+        </div>
+        <div className="society-utility-links"><Link to="/events">Upcoming events</Link><span aria-hidden="true">·</span><Link to="/activities">Our work</Link></div>
+      </div>
+    </div>
     <header className="society-nav">
       <Link to="/" className="society-brand">
         {contentProfile.logo && <img src={contentProfile.logo} alt="" />}
         <span><strong>{contentProfile.name || 'Parivartan Society'}</strong><small>Ideas into action</small></span>
       </Link>
       <nav aria-label="Main navigation">
-        <Link to="/about">About</Link><Link to="/history">History</Link><Link to="/activities">What we do</Link>
-        <Link to="/team">Our team</Link><Link to="/events">Events</Link>
+        <Link to="/">Home</Link><Link to="/about">About</Link><Link to="/activities">Our work</Link>
+        <Link to="/events">Events</Link><Link to="/team">Our team</Link>
       </nav>
-      <Link className="society-nav-cta" to="/mun">Discover MUN <ArrowUpRight size={15} /></Link>
+      {contentProfile.contact?.email
+        ? <a className="society-nav-cta" href={`mailto:${contentProfile.contact.email}`}>Get in touch <ArrowUpRight size={15} /></a>
+        : <Link className="society-nav-cta" to="/mun">Discover MUN <ArrowUpRight size={15} /></Link>}
     </header>
     {children}
     <footer className="society-footer">
@@ -73,17 +84,48 @@ function SocietyHome() {
   const { data, error, loading } = useResource('/society')
   const { profile, board, history, activities, gallery, initiatives } = data || emptySociety
   const featured = initiatives?.[0]
+  const heroPhoto = profile.heroImage || featured?.image || gallery?.find((item) => item.image)?.image || activities?.find((item) => item.coverImage)?.coverImage || ''
+  const heroPhotoAlt = profile.heroImage ? profile.name : gallery?.find((item) => item.image)?.caption || featured?.title || 'Parivartan Society community'
+  const boardPhotos = board?.filter((member) => member.photo).slice(0, 5) || []
+  const thumbnails = gallery?.filter((item) => item.image && item.image !== heroPhoto).slice(0, 6) || []
   return <SiteFrame profile={profile}>
     <ContentState loading={loading} error={error}>
       <main>
-        <section className={`society-hero ${profile.heroImage ? 'has-image' : ''}`} style={profile.heroImage ? { backgroundImage: `linear-gradient(90deg, rgba(28,27,24,.76), rgba(28,27,24,.1)), url("${profile.heroImage}")` } : undefined}>
-          <div className="society-hero-copy">
-            <p className="society-eyebrow">{profile.shortName || 'Parivartan'} · Ideas into action</p>
-            <h1>{profile.name || 'Parivartan Society'}</h1>
-            <p>{profile.introduction || profile.tagline || 'A student-led community creating spaces for curiosity, leadership, and meaningful change.'}</p>
-            <div className="society-hero-actions"><Link className="society-button" to="/about">Our story <ArrowRight size={16} /></Link><Link className="society-quiet-link" to="/activities">Explore our work</Link></div>
+        <section className="society-home-hero">
+          <div className="society-home-inner">
+            <div className="society-home-copy">
+              <p className="society-home-kicker"><span />{profile.shortName || 'Parivartan'} · A community for change</p>
+              <h1>Ideas into action.<br /><span>People into possibility.</span></h1>
+              <p className="society-home-intro">{profile.introduction || profile.tagline || 'A student-led community building spaces for curiosity, leadership, and meaningful change.'}</p>
+              <div className="society-home-actions">
+                <Link className="society-home-primary" to="/activities">Explore our work <ArrowRight size={17} /></Link>
+                <Link className="society-home-secondary" to="/about">Our story <ArrowUpRight size={16} /></Link>
+              </div>
+              <div className="society-home-highlights">
+                <div><span className="society-highlight-icon"><Users size={19} /></span><span><strong>{board?.length || 'Our'}</strong><small>{board?.length ? 'people on our board' : 'people, working together'}</small></span></div>
+                <div><span className="society-highlight-icon"><Sparkles size={18} /></span><span><strong>{initiatives?.length || 'Many'}</strong><small>{initiatives?.length ? 'featured initiatives' : 'ideas worth acting on'}</small></span></div>
+              </div>
+            </div>
+            <div className="society-home-collage" aria-label="Parivartan Society community highlights">
+              <article className="society-home-photo">
+                {heroPhoto
+                  ? <img src={heroPhoto} alt={heroPhotoAlt} />
+                  : <div className="society-home-photo-placeholder"><span>PARIVARTAN<br />SOCIETY</span></div>}
+                <div className="society-home-photo-caption"><span>{featured?.eyebrow || 'Parivartan Society'}</span><strong>{featured?.title || 'A place to learn, lead, and make a difference.'}</strong></div>
+              </article>
+              <article className="society-home-people-card">
+                <div className="society-home-avatars">
+                  {boardPhotos.length ? boardPhotos.map((member) => <img src={member.photo} alt="" key={member._id} />) : board?.slice(0, 5).map((member) => <span key={member._id}>{member.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2)}</span>)}
+                </div>
+                <strong>{board?.length ? `${board.length} voices` : 'People-powered'}</strong>
+                <span>Different perspectives. A shared purpose.</span>
+              </article>
+              <article className="society-home-purpose-card"><span className="society-purpose-icon"><Sparkles size={20} /></span><strong>Curiosity to contribution</strong><span>We create room for ideas to grow into action.</span></article>
+              <div className="society-home-thumbnails">
+                {thumbnails.length ? thumbnails.map((item) => <img src={item.image} alt={item.caption || item.eventName || 'Parivartan Society moment'} key={item._id} />) : <div className="society-home-thumbnail-note">Learn together <span>·</span> Lead with purpose <span>·</span> Build community</div>}
+              </div>
+            </div>
           </div>
-          <span className="society-hero-index">EST. WITH PURPOSE</span>
         </section>
 
         <section className="society-intro">
