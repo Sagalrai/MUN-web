@@ -18,17 +18,12 @@ const resourceFields = {
     ['name', 'Full name', 'text', true], ['position', 'Official designation / post', 'text', true],
     ['phone', 'Phone number', 'tel', true],
     ['department', 'Department / organization', 'text'],
-    ['linkedin', 'LinkedIn profile URL', 'url'], ['facebook', 'Facebook profile URL', 'url'],
-    ['instagram', 'Instagram profile URL', 'url'],
-    ['responsibility', 'Responsibilities', 'textarea'], ['biography', 'Short biography', 'textarea'],
-    ['order', 'Display order', 'number'], ['published', 'Published', 'checkbox'],
+    ['responsibility', 'Responsibilities', 'textarea'], ['published', 'Published', 'checkbox'],
   ],
   oc: [
     ['name', 'Full name', 'text', true], ['designation', 'Official designation / post', 'text', true],
     ['phone', 'Phone number', 'tel', true], ['department', 'Department / organization', 'text'],
-    ['linkedin', 'LinkedIn profile URL', 'url'], ['facebook', 'Facebook profile URL', 'url'],
-    ['instagram', 'Instagram profile URL', 'url'],
-    ['order', 'Display order', 'number'], ['published', 'Published', 'checkbox'],
+    ['published', 'Published', 'checkbox'],
   ],
   history: [
     ['title', 'Milestone title', 'text', true], ['date', 'Date', 'date'],
@@ -97,19 +92,20 @@ function toInputDate(value, dateTime = false) {
 }
 
 function profileToForm(profile = {}) {
+  const source = profile || {}
   return {
     ...profileDefaults,
-    ...profile,
-    objectives: (profile.objectives || []).join('\n'),
-    values: (profile.values || []).join('\n'),
-    contactEmail: profile.contact?.email || '',
-    contactPhone: profile.contact?.phone || '',
-    contactAddress: profile.contact?.address || '',
-    contactWebsite: profile.contact?.website || '',
-    instagram: profile.socialLinks?.instagram || '',
-    facebook: profile.socialLinks?.facebook || '',
-    linkedin: profile.socialLinks?.linkedin || '',
-    youtube: profile.socialLinks?.youtube || '',
+    ...source,
+    objectives: (source.objectives || []).join('\n'),
+    values: (source.values || []).join('\n'),
+    contactEmail: source.contact?.email || '',
+    contactPhone: source.contact?.phone || '',
+    contactAddress: source.contact?.address || '',
+    contactWebsite: source.contact?.website || '',
+    instagram: source.socialLinks?.instagram || '',
+    facebook: source.socialLinks?.facebook || '',
+    linkedin: source.socialLinks?.linkedin || '',
+    youtube: source.socialLinks?.youtube || '',
   }
 }
 
@@ -134,12 +130,7 @@ function recordToForm(resource, record = {}) {
     form.photo = record.photo || ''
     form.photoPublicId = record.photoPublicId || ''
   }
-  if (['board', 'oc'].includes(resource)) {
-    form.department = record.department || ''
-    form.linkedin = record.socialLinks?.linkedin || ''
-    form.facebook = record.socialLinks?.facebook || ''
-    form.instagram = record.socialLinks?.instagram || ''
-  }
+  if (['board', 'oc'].includes(resource)) form.department = record.department || ''
   return form
 }
 
@@ -185,18 +176,8 @@ function recordPayload(resource, form) {
     if (form.registrationFee !== '' && form.registrationFee !== undefined) result.registrationFee = Number(form.registrationFee)
     result.order = Number(form.order || 0)
   }
-  if (resource === 'board' || resource === 'oc') {
-    result.socialLinks = {
-      linkedin: form.linkedin || '',
-      facebook: form.facebook || '',
-      instagram: form.instagram || '',
-    }
-    delete result.linkedin
-    delete result.facebook
-    delete result.instagram
-  }
   if (resource === 'history' || resource === 'activities' || resource === 'gallery') result.date = form.date || null
-  if (resource === 'board' || resource === 'oc' || resource === 'history' || resource === 'activities' || resource === 'gallery' || resource === 'initiatives') {
+  if (resource === 'history' || resource === 'activities' || resource === 'gallery' || resource === 'initiatives') {
     result.order = Number(form.order || 0)
   }
   if (resource === 'activities' && !form.slug) {
@@ -212,13 +193,13 @@ function EditorField({ label, type, required, choices, value, onChange }) {
   return <label>{label}<input required={required} type={type} value={value ?? ''} onChange={(event) => onChange(event.target.value)} /></label>
 }
 
-function AssetPicker({ label, current, onChange, onRemove, multiple = false, required = false }) {
+function AssetPicker({ label, current, onChange, onRemove, multiple = false, hint }) {
   const [selected, setSelected] = useState(null)
   const [preview, setPreview] = useState('')
   useEffect(() => {
     return () => { if (preview) URL.revokeObjectURL(preview) }
   }, [preview])
-  return <div className="society-asset-picker"><label>{label}{(preview || current) && !multiple && <img className="society-admin-preview" src={preview || current} alt="Selected image preview" />}<input type="file" accept="image/jpeg,image/png,image/webp" multiple={multiple} required={required} onChange={(event) => { const files = [...event.target.files]; const file = multiple ? files : files[0] || null; setSelected(multiple ? null : file); setPreview(file && !multiple ? URL.createObjectURL(file) : ''); onChange(file); event.target.value = '' }} /><small>Choose a JPG, PNG or WebP image under 8 MB. New team profiles require a photo.</small>{selected && <small className="society-upload-selected">Selected: {selected.name}</small>}</label>{current && onRemove && <button className="button button-quiet society-remove-image" type="button" onClick={() => { setSelected(null); setPreview(''); onRemove() }}>Remove photo</button>}</div>
+  return <div className="society-asset-picker"><label>{label}{(preview || current) && !multiple && <img className="society-admin-preview" src={preview || current} alt="Selected image preview" />}<input type="file" accept="image/jpeg,image/png,image/webp" multiple={multiple} onChange={(event) => { const files = [...event.target.files]; const file = multiple ? files : files[0] || null; setSelected(multiple ? null : file); setPreview(file && !multiple ? URL.createObjectURL(file) : ''); onChange(file); event.target.value = '' }} /><small>{hint || 'Choose a JPG, PNG or WebP image under 8 MB.'}</small>{selected && <small className="society-upload-selected">Selected: {selected.name}</small>}</label>{current && onRemove && <button className="button button-quiet society-remove-image" type="button" onClick={() => { setSelected(null); setPreview(''); onRemove() }}>Remove photo</button>}</div>
 }
 
 function SocietyManagementPage({ notify }) {
@@ -320,8 +301,8 @@ function SocietyManagementPage({ notify }) {
         const saved = await api('/society/admin/profile', { method: 'PUT', body: JSON.stringify(payload) })
         setContent((current) => ({ ...current, profile: saved }))
       } else {
-        if (['board', 'oc'].includes(tab) && !record && !asset) {
-          throw new Error('Upload a profile photo for this member')
+        if (['board', 'oc'].includes(tab) && !asset && !form.photo) {
+          throw new Error('Choose a profile photo before saving this member')
         }
         payload = recordPayload(tab, form)
         if (asset) {
@@ -446,6 +427,7 @@ function SocietyManagementPage({ notify }) {
         <AssetPicker label="Homepage photo 3 (projects card)" current={form.homePhoto3} onChange={(file) => setAsset((current) => ({ ...current, homePhoto3: file }))} onRemove={() => removeProfilePhoto('homePhoto3')} />
         <button className="button button-primary full-field" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving...' : 'Save society information'}</button>
       </form> : <form className="report-form" onSubmit={save}>
+        {['board', 'oc'].includes(tab) && <AssetPicker key={tab} label="Profile photo" hint="Required for member profiles. Preview appears before saving." current={form.photo} onChange={(file) => setAsset(file)} />}
         {resourceFields[tab].filter(([field]) => tab !== 'initiatives' || (form.targetType === 'url' ? field !== 'targetSlug' : field !== 'targetUrl')).map(([field, label, type, required, choices]) => {
           if (tab === 'initiatives' && field === 'targetSlug') {
             const options = form.targetType === 'conference'
@@ -455,9 +437,9 @@ function SocietyManagementPage({ notify }) {
           }
           return <EditorField key={field} field={field} label={label} type={type} required={required} choices={choices} value={form[field]} onChange={(value) => update(field, value)} />
         })}
-        <AssetPicker label={['board', 'oc'].includes(tab) ? 'Profile photo' : tab === 'history' ? 'Photograph' : tab === 'gallery' ? 'Gallery image' : tab === 'initiatives' ? 'Initiative image' : 'Cover image'} current={form[imageField]} multiple={tab === 'gallery'} required={['board', 'oc'].includes(tab) && !form[imageField]} onChange={(file) => tab === 'gallery' && Array.isArray(file) ? setGalleryAssets(file) : setAsset(file)} />
+        {!['board', 'oc'].includes(tab) && <AssetPicker label={tab === 'history' ? 'Photograph' : tab === 'gallery' ? 'Gallery image' : tab === 'initiatives' ? 'Initiative image' : 'Cover image'} current={form[imageField]} multiple={tab === 'gallery'} onChange={(file) => tab === 'gallery' && Array.isArray(file) ? setGalleryAssets(file) : setAsset(file)} />}
         {tab === 'events' && <AssetPicker label="Add gallery images" multiple onChange={setGalleryAssets} />}
-        <button className="button button-primary full-field" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving...' : record ? 'Save changes' : 'Add content'}</button>
+        <button className="button button-primary full-field" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving...' : record ? 'Save changes' : ['board', 'oc'].includes(tab) ? `Add ${editorTitle}` : 'Add content'}</button>
       </form>}
       </section>
     </div>}
