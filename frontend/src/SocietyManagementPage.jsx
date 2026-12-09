@@ -416,7 +416,7 @@ function SocietyManagementPage({ notify }) {
   return <div className="page-content society-admin-page">
     <div className="section-heading"><div><p className="eyebrow">Organization content</p><h1>Society management</h1><p className="heading-description">Manage what visitors see across Parivartan Society pages.</p></div></div>
     <div className="society-admin-tabs">{[['profile', 'Society information'], ...resourceTabs].map(([key, label]) => <button className={tab === key ? 'active' : ''} key={key} onClick={() => changeTab(key)}>{label}</button>)}</div>
-    {error && <p className="message error" role="alert">{error}</p>}
+    {error && !memberEditorOpen && <p className="message error" role="alert">{error}</p>}
     {tab !== 'profile' && <section className="surface society-admin-list">
       <div className="surface-heading"><div><p className="eyebrow">Published and draft content</p><h2>{resourceTabs.find(([key]) => key === tab)?.[1]}</h2></div>{canAddRecord && <button className="button button-primary" onClick={() => edit(null)}><Plus size={15} />{addLabel}</button>}</div>
       {tab === 'websiteCreator' && content?.websiteCreator && <p className="society-admin-note">This legacy creator profile is shown only when no Board or OC member is selected as Website Creator.</p>}
@@ -437,6 +437,7 @@ function SocietyManagementPage({ notify }) {
     }}>
       <section className={`surface society-editor${memberEditorOpen ? ' society-member-modal' : ''}`} role={memberEditorOpen ? 'dialog' : undefined} aria-modal={memberEditorOpen ? 'true' : undefined} aria-labelledby={memberEditorOpen ? 'society-member-form-title' : undefined}>
       <div className="surface-heading"><div><p className="eyebrow">{tab === 'profile' ? 'Organization profile' : record ? 'Edit content' : 'New content'}</p><h2 id={memberEditorOpen ? 'society-member-form-title' : undefined}>{tab === 'profile' ? 'Society information' : memberEditorOpen ? `${record ? 'Edit' : 'Add'} ${editorTitle}` : record ? 'Edit item' : 'Add item'}</h2></div>{tab !== 'profile' && <button className="icon-button" onClick={() => { setRecord(null); setForm({}); setAsset(null); setGalleryAssets([]) }} aria-label="Close editor"><X size={17} /></button>}</div>
+      {error && memberEditorOpen && <p className="message error society-member-modal-error" role="alert">{error}</p>}
       {tab === 'profile' ? <form className="report-form" onSubmit={save}>
         {[
           ['name', 'Organization name', 'text'], ['shortName', 'Short name', 'text'], ['tagline', 'Tagline', 'text'],
