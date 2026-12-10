@@ -41,6 +41,33 @@
 .modal h2 { font-size: 25px; }
 .modal-actions { grid-column: 1 / -1; }
 .conference-switcher { display: grid; gap: 3px; }
+.conference-form-intro { margin: 8px 0 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.conference-form { display: grid; gap: 14px; margin-top: 18px; }
+.conference-form-section { padding: 18px; border: 1px solid var(--line); background: #f8f6f0; }
+.conference-form-section h3 { margin: 0 0 15px; color: var(--ink); font-family: 'Playfair Display', serif; font-size: 18px; font-weight: 500; }
+.conference-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.conference-form label { display: grid; align-content: start; gap: 6px; min-width: 0; color: var(--muted); font-family: var(--mono); font-size: 10px; letter-spacing: .3px; text-transform: none; }
+.conference-form label input, .conference-form label select, .conference-form label textarea { width: 100%; min-width: 0; padding: 10px 11px; border: 1px solid var(--line); outline: 0; color: var(--ink); background: #fffdf8; font: 12px 'DM Sans', sans-serif; letter-spacing: 0; }
+.conference-form label input:focus, .conference-form label select:focus, .conference-form label textarea:focus { border-color: var(--accent); }
+.conference-form label input[type="color"] { height: 39px; padding: 4px; }
+.conference-form label input[type="file"] { padding: 7px; }
+.conference-form label textarea { min-height: 88px; resize: vertical; }
+.conference-form label small { color: var(--muted); font: 11px/1.45 'DM Sans', sans-serif; letter-spacing: 0; text-transform: none; }
+.conference-form .conference-field-wide { grid-column: 1 / -1; }
+.required-mark, .optional-mark { margin-left: 4px; font: 9px 'DM Sans', sans-serif; letter-spacing: 0; text-transform: none; }
+.required-mark { color: #9f3325; }
+.optional-mark { color: #8a847a; }
+.conference-form .conference-check-field { grid-template-columns: 1fr auto; align-items: center; padding: 10px 0; }
+.conference-form .conference-check-field input { width: 18px; height: 18px; }
+.conference-form .conference-check-field small { grid-column: 1 / -1; }
+.conference-form .message { margin: 0; }
+.conference-form .modal-actions { margin-top: 0; }
+@media (max-width: 700px) {
+  .conference-form-section { padding: 14px; }
+  .conference-fields { grid-template-columns: 1fr; }
+  .conference-form .conference-field-wide { grid-column: auto; }
+  .conference-form .modal-actions { align-items: stretch; flex-direction: column-reverse; }
+}
 .conference-switcher select { max-width: 240px; padding: 8px 10px; border: 1px solid var(--line); color: var(--ink); background: var(--surface); font-size: 11px; }
 .conference-switcher .message { padding: 4px; margin: 0; font-size: 10px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }

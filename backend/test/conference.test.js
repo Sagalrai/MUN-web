@@ -5,14 +5,19 @@ import Conference from '../src/models/Conference.js';
 import { conferenceFilter, requireConference } from '../src/middleware/conference.js';
 import { requireAdmin, requireStaff } from '../src/middleware/auth.js';
 import { isConferenceRegistrationOpen } from '../src/services/registrationPolicy.js';
+import Expense from '../src/models/Expense.js';
+import Oc from '../src/models/Oc.js';
 import Registration from '../src/models/Registration.js';
 import Delegate from '../src/models/delegate.js';
 import Payment from '../src/models/Payment.js';
+import Volunteer from '../src/models/Volunteer.js';
+import OrientationReport from '../src/models/OrientationReport.js';
 import { createRegistration, requestRegistrationRecovery, verifyRegistrationRecovery } from '../src/controllers/registrationController.js';
 import { getPublicDelegateInConference } from '../src/controllers/delegateController.js';
 import { initiatePayment, uploadPaymentProof, verifyPayment } from '../src/controllers/paymentcontroller.js';
 import { validateImageBuffer } from '../src/services/cloudinary.js';
 import { hashRecoveryCode } from '../src/services/registrationRecovery.js';
+import { createConference, deleteConference } from '../src/controllers/conferenceController.js';
 
 const firstConferenceId = new mongoose.Types.ObjectId();
 const secondConferenceId = new mongoose.Types.ObjectId();
@@ -20,6 +25,82 @@ const documents = new Map([
   [String(firstConferenceId), { _id: firstConferenceId, status: 'active' }],
   [String(secondConferenceId), { _id: secondConferenceId, status: 'upcoming' }],
 ]);
+
+test('conference creation builds an edition-specific public address when none is supplied', async () => {
+  const originalCreate = Conference.create;
+  let created;
+  Conference.create = async (data) => {
+    created = data;
+    return data;
+  };
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  try {
+    await createConference({ body: { shortName: 'Parivartan MUN', year: '2027', edition: '2', status: 'draft' } }, response);
+    assert.equal(response.statusCode, 201);
+    assert.equal(created.slug, 'parivartan-mun-2027-2');
+    assert.equal(created.year, '2027');
+    assert.equal(created.edition, '2');
+    assert.equal(created.status, 'draft');
+  } finally {
+    Conference.create = originalCreate;
+  }
+});
+
+test('conference creation reports an existing web address as a clear conflict', async () => {
+  const originalCreate = Conference.create;
+  Conference.create = async () => { throw Object.assign(new Error('duplicate key'), { code: 11000 }); };
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  try {
+    await createConference({ body: { shortName: 'Parivartan MUN', year: 2027, edition: 2 } }, response);
+    assert.equal(response.statusCode, 409);
+    assert.match(response.body.message, /Change its short name, year, or edition number/);
+  } finally {
+    Conference.create = originalCreate;
+  }
+});
+
+test('conference deletion is blocked when it would remove linked records', async () => {
+  const models = [Delegate, Registration, Payment, Oc, Volunteer, Expense, OrientationReport];
+  const originals = models.map((model) => model.countDocuments);
+  const originalFindById = Conference.findById;
+  const originalDelete = Conference.findByIdAndDelete;
+  let deleted = false;
+  let registrationCount = 1;
+  Conference.findById = async () => ({ _id: firstConferenceId, status: 'draft' });
+  Conference.findByIdAndDelete = async () => { deleted = true; };
+  models.forEach((model) => { model.countDocuments = async () => model === Registration ? registrationCount : 0; });
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  try {
+    await deleteConference({ params: { id: String(firstConferenceId) } }, response);
+    assert.equal(response.statusCode, 409);
+    assert.match(response.body.message, /Archive it instead/);
+    assert.equal(deleted, false);
+    registrationCount = 0;
+    response.statusCode = 200;
+    await deleteConference({ params: { id: String(firstConferenceId) } }, response);
+    assert.equal(response.statusCode, 200, JSON.stringify(response.body));
+    assert.equal(deleted, true);
+  } finally {
+    Conference.findById = originalFindById;
+    Conference.findByIdAndDelete = originalDelete;
+    models.forEach((model, index) => { model.countDocuments = originals[index]; });
+  }
+});
 
 const invokeScope = async ({ conferenceId, admin, headerId } = {}) => {
   const originalFindById = Conference.findById;

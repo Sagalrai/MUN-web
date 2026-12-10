@@ -7,6 +7,7 @@ import {
   activateConference,
   archiveConference,
   createConference,
+  deleteConference,
   getActiveConference,
   getConferenceStatistics,
   getPublicConference,
@@ -33,6 +34,7 @@ router.get('/', listConferences);
 router.post('/', createConference);
 router.get('/:id/statistics', getConferenceStatistics);
 router.put('/:id', updateConference);
+router.delete('/:id', deleteConference);
 router.post('/:id/activate', activateConference);
 router.post('/:id/archive', archiveConference);
 router.post('/:id/assets', upload.fields([

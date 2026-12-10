@@ -10,6 +10,26 @@ import { uploadImageBuffer } from '../services/cloudinary.js';
 
 const publicFields = 'name shortName year edition tagline description logo coverImage paymentQrImage theme startDate endDate venue registrationFee registrationDeadline eligibility registrationOpen status committees contact socialLinks announcements';
 
+const createConferenceSlug = ({ shortName, year, edition }) => {
+  if (!String(shortName || '').trim() || !year || !edition) return '';
+  return `${shortName}-${year}-${edition}`
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+};
+
+const respondToConferenceSaveError = (error, res, operation) => {
+  if (error?.code === 11000) {
+    return res.status(409).json({ message: 'A conference already uses this web address. Change its short name, year, or edition number and try again.' });
+  }
+  if (error?.name === 'ValidationError' || error?.name === 'CastError') {
+    return res.status(400).json({ message: 'Some details are missing or in the wrong format. Check the required fields, dates, year, and fee.' });
+  }
+  console.error(`${operation} failed`, error);
+  return res.status(500).json({ message: 'We could not save the conference right now. Please try again; if the problem continues, contact your site administrator.' });
+};
+
 export const listLoginConferences = async (req, res) => {
   const conferences = await Conference.find({ status: { $ne: 'draft' } })
     .sort({ year: -1, edition: -1 })
@@ -41,10 +61,18 @@ export const listConferences = async (req, res) => {
 
 export const createConference = async (req, res) => {
   try {
-    const conference = await Conference.create({ ...req.body, status: req.body.status === 'draft' ? 'draft' : 'upcoming' });
+    const body = req.body || {};
+    if (typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ message: 'Enter the conference details in the form and try again.' });
+    }
+    const conference = await Conference.create({
+      ...body,
+      slug: body.slug?.trim() || createConferenceSlug(body),
+      status: body.status === 'draft' ? 'draft' : 'upcoming',
+    });
     res.status(201).json(conference);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    respondToConferenceSaveError(error, res, 'Conference creation');
   }
 };
 
@@ -62,7 +90,36 @@ export const updateConference = async (req, res) => {
     if (!conference) return res.status(404).json({ message: 'Conference not found' });
     res.json(conference);
   } catch (error) {
-    res.status(400).json({ message: error.message });
+    respondToConferenceSaveError(error, res, 'Conference update');
+  }
+};
+
+export const deleteConference = async (req, res) => {
+  try {
+    const conference = await Conference.findById(req.params.id);
+    if (!conference) return res.status(404).json({ message: 'Conference not found' });
+    if (conference.status === 'active') {
+      return res.status(409).json({ message: 'Make another conference public before deleting this one.' });
+    }
+
+    const linkedRecords = await Promise.all([
+      Delegate.countDocuments({ conferenceId: conference._id }),
+      Registration.countDocuments({ conferenceId: conference._id }),
+      Payment.countDocuments({ conferenceId: conference._id }),
+      Oc.countDocuments({ conferenceId: conference._id }),
+      Volunteer.countDocuments({ conferenceId: conference._id }),
+      Expense.countDocuments({ conferenceId: conference._id }),
+      OrientationReport.countDocuments({ conferenceId: conference._id }),
+    ]);
+    if (linkedRecords.some((count) => count > 0)) {
+      return res.status(409).json({ message: 'This conference has saved registrations, payments, team members, or reports. Archive it instead to keep those records safe.' });
+    }
+
+    await Conference.findByIdAndDelete(conference._id);
+    res.json({ message: 'Conference deleted' });
+  } catch (error) {
+    console.error('Conference deletion failed', error);
+    res.status(500).json({ message: 'We could not delete the conference right now. Please try again or contact your site administrator.' });
   }
 };
 

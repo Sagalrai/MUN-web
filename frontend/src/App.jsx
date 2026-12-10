@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import QRCode from 'qrcode'
 import { Archive, ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, ChevronRight, CircleUserRound, ClipboardCheck, ClipboardList, Download, Eye, Image, LayoutDashboard, LogOut, Menu, Pencil, Plus, Search, Trash2, Users, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { API_URL, api } from './api'
 import { compressPhoto } from './image'
@@ -432,7 +432,7 @@ function Login({ onLogin }) {
 function PublicVerification() { const parts = window.location.pathname.split('/').filter(Boolean); const delegateId = parts.at(-1); const conferenceId = parts.length > 2 ? parts.at(-2) : ''; const [delegate, setDelegate] = useState(null); const [error, setError] = useState(''); useEffect(() => { const path = conferenceId ? `/public/conference/${conferenceId}/delegate/${encodeURIComponent(delegateId)}` : `/public/delegate/${encodeURIComponent(delegateId)}`; api(path).then(setDelegate).catch((e) => setError(e.message)) }, [conferenceId, delegateId]); const isBackendIssue = error && /failed to fetch|network|load|fetch/i.test(error); return <main className="verification-page">{delegate ? <motion.section className="verification-card" initial={{ opacity: 0, scale: .96 }} animate={{ opacity: 1, scale: 1 }}><div className="verified-badge">✓</div><p className="verified-label">Verified delegate</p><h1>✓ VERIFIED</h1><div className="verification-rule" /><h2>{delegate.name}</h2><p className="verification-id">{delegate.delegateId}</p><div className="verification-details"><div><small>School</small><strong>{delegate.school}</strong></div><div><small>Country</small><strong>{delegate.country}</strong></div><div><small>Committee</small><strong>{delegate.committee}</strong></div></div><p className="verification-footer">{delegate.conferenceName} · Official delegate registry</p></motion.section> : error ? <section className="verification-card not-found"><Crest /><p className="verified-label">Public registry</p><h1>{isBackendIssue ? 'Verification service unavailable.' : 'Delegate not found.'}</h1><p>{isBackendIssue ? 'The QR check could not reach the backend. Please confirm the application is running and the API URL is configured correctly.' : <>We could not verify <strong>{delegateId}</strong>. Please check the QR code or delegate ID and try again.</>}</p></section> : <Loading />}<Signature /></main> }
 
 const emptyConferenceForm = {
-  name: '', shortName: '', slug: '', year: new Date().getFullYear(), edition: 1, tagline: '', description: '',
+  name: '', shortName: '', slug: '', year: new Date().getFullYear(), edition: 1, status: 'draft', tagline: '', description: '',
   venue: '', registrationFee: 0, registrationDeadline: '', startDate: '', endDate: '', eligibility: '',
   registrationOpen: false, committees: '', announcements: '', contactEmail: '', contactPhone: '', contactWebsite: '',
   instagram: '', facebook: '', linkedin: '', website: '',
@@ -468,6 +468,7 @@ function ConferenceManagementPage({ notify }) {
   const [paymentQrImage, setPaymentQrImage] = useState(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const [editorOpen, setEditorOpen] = useState(false)
   const [historyStats, setHistoryStats] = useState(null)
   const load = useCallback(async () => {
@@ -489,9 +490,15 @@ function ConferenceManagementPage({ notify }) {
   }
   const save = async (event) => {
     event.preventDefault()
+    if (savingRef.current) return
+    if (form.startDate && form.endDate && form.endDate < form.startDate) {
+      setError('The end date must be the same as or later than the start date.')
+      return
+    }
+    savingRef.current = true
     setSaving(true)
     setError('')
-    const slug = form.slug || `${form.shortName}-${form.year}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    const slug = form.slug || `${form.shortName}-${form.year}-${form.edition}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
     const payload = {
       name: form.name, shortName: form.shortName, slug, year: Number(form.year), edition: Number(form.edition),
       tagline: form.tagline, description: form.description, venue: form.venue,
@@ -510,19 +517,27 @@ function ConferenceManagementPage({ notify }) {
       socialLinks: { instagram: form.instagram, facebook: form.facebook, linkedin: form.linkedin, website: form.website },
       theme: { primary: form.themePrimary, accent: form.themeAccent, background: form.themeBackground, text: form.themeText },
       ...(record && form.status !== record.status && ['draft', 'upcoming', 'completed'].includes(form.status) ? { status: form.status } : {}),
-      ...(record ? {} : { status: 'draft' }),
+      ...(record ? {} : { status: form.status || 'draft' }),
     }
     try {
       const saved = await api(record ? `/conferences/${record._id}` : '/conferences', {
         method: record ? 'PUT' : 'POST',
         body: JSON.stringify(payload),
       })
+      if (!record) {
+        setRecord(saved)
+        setForm(conferenceFormFromRecord(saved))
+      }
       if (logo || coverImage || paymentQrImage) {
         const assets = new FormData()
         if (logo) assets.append('logo', logo)
         if (coverImage) assets.append('coverImage', coverImage)
         if (paymentQrImage) assets.append('paymentQrImage', paymentQrImage)
-        await api(`/conferences/${saved._id}/assets`, { method: 'POST', body: assets })
+        try {
+          await api(`/conferences/${saved._id}/assets`, { method: 'POST', body: assets })
+        } catch (uploadError) {
+          throw new Error(`The conference was saved, but its images were not uploaded. Retry saving to finish the upload. ${uploadError.message}`, { cause: uploadError })
+        }
       }
       notify(record ? 'Conference updated' : 'Conference created')
       setEditorOpen(false)
@@ -531,14 +546,16 @@ function ConferenceManagementPage({ notify }) {
     } catch (saveError) {
       setError(saveError.message)
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }
   const action = async (conference, name) => {
     if (name === 'archive' && !window.confirm(`Archive ${conference.name}? Its records will remain available.`)) return
+    if (name === 'delete' && !window.confirm(`Permanently delete ${conference.name}? This is only allowed when it has no registrations, payments, team members, or reports.`)) return
     try {
-      await api(`/conferences/${conference._id}/${name}`, { method: 'POST' })
-      notify(name === 'activate' ? 'Public conference switched' : 'Conference archived')
+      await api(name === 'delete' ? `/conferences/${conference._id}` : `/conferences/${conference._id}/${name}`, { method: name === 'delete' ? 'DELETE' : 'POST' })
+      notify(name === 'activate' ? 'Public conference switched' : name === 'delete' ? 'Conference deleted' : 'Conference archived')
       await load()
     } catch (actionError) { setError(actionError.message) }
   }
@@ -565,6 +582,7 @@ function ConferenceManagementPage({ notify }) {
           <Button quiet onClick={() => viewStats(conference)}>History statistics</Button>
           {conference.status !== 'active' && conference.status !== 'archived' && <Button quiet onClick={() => action(conference, 'activate')}>Make public</Button>}
           {conference.status !== 'archived' && <Button quiet onClick={() => action(conference, 'archive')}><Archive size={15} />Archive</Button>}
+          {conference.status !== 'active' && <Button quiet onClick={() => action(conference, 'delete')}><Trash2 size={15} />Delete</Button>}
         </div>
       </section>)}
       {!conferences.length && <section className="surface"><p>No conferences configured.</p></section>}
@@ -589,41 +607,77 @@ function ConferenceManagementPage({ notify }) {
       <h3>Orientation reports · {historyStats.data.orientationReports?.length || 0}</h3>
       {(historyStats.data.orientationReports || []).map((item) => <p key={item._id}>{item.event} · {item.reviewStatus}</p>)}
     </section>}
-    {editorOpen && <Modal className="conference-editor-modal" onClose={() => setEditorOpen(false)}>
-      <p className="eyebrow">Conference configuration</p><h2>{record ? 'Edit conference' : 'Create conference'}</h2>
-      <form className="member-form" onSubmit={save}>
-        <label>Conference name<input required value={form.name} onChange={(event) => update('name', event.target.value)} /></label>
-        <label>Short name<input required value={form.shortName} onChange={(event) => update('shortName', event.target.value)} /></label>
-        <label>Year<input required type="number" min="1900" value={form.year} onChange={(event) => update('year', event.target.value)} /></label>
-        <label>Edition number<input required type="number" min="1" value={form.edition} onChange={(event) => update('edition', event.target.value)} /></label>
-        <label>Tagline<input value={form.tagline} onChange={(event) => update('tagline', event.target.value)} /></label>
-        <label>Venue<input value={form.venue} onChange={(event) => update('venue', event.target.value)} /></label>
-        <label>Start date<input type="date" value={form.startDate} onChange={(event) => update('startDate', event.target.value)} /></label>
-        <label>End date<input type="date" value={form.endDate} onChange={(event) => update('endDate', event.target.value)} /></label>
-        <label>Registration deadline<input type="date" value={form.registrationDeadline} onChange={(event) => update('registrationDeadline', event.target.value)} /></label>
-        <label>Registration fee<input required type="number" min="0" value={form.registrationFee} onChange={(event) => update('registrationFee', event.target.value)} /></label>
-        <label>Eligibility<input value={form.eligibility} onChange={(event) => update('eligibility', event.target.value)} /></label>
-        <label>Contact email<input type="email" value={form.contactEmail} onChange={(event) => update('contactEmail', event.target.value)} /></label>
-        <label>Contact phone<input value={form.contactPhone} onChange={(event) => update('contactPhone', event.target.value)} /></label>
-        <label>Contact website<input type="url" value={form.contactWebsite} onChange={(event) => update('contactWebsite', event.target.value)} /></label>
-        <label>Instagram URL<input type="url" value={form.instagram} onChange={(event) => update('instagram', event.target.value)} /></label>
-        <label>Facebook URL<input type="url" value={form.facebook} onChange={(event) => update('facebook', event.target.value)} /></label>
-        <label>LinkedIn URL<input type="url" value={form.linkedin} onChange={(event) => update('linkedin', event.target.value)} /></label>
-        <label>Social website<input type="url" value={form.website} onChange={(event) => update('website', event.target.value)} /></label>
-        <label>Conference status<select value={form.status || 'upcoming'} onChange={(event) => update('status', event.target.value)}><option value="draft">Draft</option><option value="upcoming">Upcoming</option><option value="active" disabled>Active (use Make public)</option><option value="completed">Completed</option><option value="archived" disabled>Archived</option></select></label>
-        <label>Primary color<input type="color" value={form.themePrimary} onChange={(event) => update('themePrimary', event.target.value)} /></label>
-        <label>Accent color<input type="color" value={form.themeAccent} onChange={(event) => update('themeAccent', event.target.value)} /></label>
-        <label>Background color<input type="color" value={form.themeBackground} onChange={(event) => update('themeBackground', event.target.value)} /></label>
-        <label>Text color<input type="color" value={form.themeText} onChange={(event) => update('themeText', event.target.value)} /></label>
-        <label className="full-field">Description<textarea value={form.description} onChange={(event) => update('description', event.target.value)} /></label>
-        <label className="full-field">Committees (one per line: name | description | agenda)<textarea value={form.committees} onChange={(event) => update('committees', event.target.value)} /></label>
-        <label className="full-field">Announcements (one per line: title | message)<textarea value={form.announcements} onChange={(event) => update('announcements', event.target.value)} /></label>
-        <label>Conference logo<input type="file" accept="image/*" onChange={(event) => setLogo(event.target.files?.[0] || null)} /></label>
-        <label>Cover image<input type="file" accept="image/*" onChange={(event) => setCoverImage(event.target.files?.[0] || null)} /></label>
-        <label>Manual payment QR<input type="file" accept="image/*" onChange={(event) => setPaymentQrImage(event.target.files?.[0] || null)} /></label>
-        <label className="check-row"><input type="checkbox" checked={Boolean(form.registrationOpen)} onChange={(event) => update('registrationOpen', event.target.checked)} />Open registration</label>
+    {editorOpen && <Modal className="conference-editor-modal" onClose={() => { if (!saving) setEditorOpen(false) }}>
+      <p className="eyebrow">Conference details</p><h2>{record ? 'Edit conference' : 'Create a conference'}</h2>
+      <p className="conference-form-intro">Fields marked Required must be filled in. Everything else can be added now or later.</p>
+      <form className="conference-form" onSubmit={save}>
+        <section className="conference-form-section">
+          <h3>Basic information</h3>
+          <div className="conference-fields">
+            <label>Conference name <span className="required-mark">Required</span><input required placeholder="For example, Parivartan Model United Nations" value={form.name} onChange={(event) => update('name', event.target.value)} /></label>
+            <label>Short name <span className="required-mark">Required</span><input required placeholder="For example, Parivartan MUN" value={form.shortName} onChange={(event) => update('shortName', event.target.value)} /><small>Used to make this conference's web address. The year and edition number are added automatically.</small></label>
+            <label>Year <span className="required-mark">Required</span><input required type="number" min="1900" max="9999" placeholder="For example, 2027" value={form.year} onChange={(event) => update('year', event.target.value)} /></label>
+            <label>Edition number <span className="required-mark">Required</span><input required type="number" min="1" placeholder="For example, 1" value={form.edition} onChange={(event) => update('edition', event.target.value)} /><small>If you hold more than one conference in a year, give each one a different number.</small></label>
+            <label>Short message <span className="optional-mark">Optional</span><input placeholder="A brief line shown on your conference page" value={form.tagline} onChange={(event) => update('tagline', event.target.value)} /></label>
+            <label className="conference-field-wide">About this conference <span className="optional-mark">Optional</span><textarea placeholder="Tell visitors what the conference is about." value={form.description} onChange={(event) => update('description', event.target.value)} /></label>
+            <label>Conference status <span className="optional-mark">Optional</span><select value={form.status || 'upcoming'} onChange={(event) => update('status', event.target.value)}><option value="draft">Draft - not shown publicly</option><option value="upcoming">Upcoming</option><option value="active" disabled>Public now - use "Make public"</option><option value="completed">Completed</option><option value="archived" disabled>Archived</option></select><small>You can make an upcoming conference public from its card.</small></label>
+          </div>
+        </section>
+
+        <section className="conference-form-section">
+          <h3>Dates and location</h3>
+          <div className="conference-fields">
+            <label>Location <span className="optional-mark">Optional</span><input placeholder="For example, Kathmandu, Nepal" value={form.venue} onChange={(event) => update('venue', event.target.value)} /></label>
+            <label>Start date <span className="optional-mark">Optional</span><input type="date" value={form.startDate} onChange={(event) => update('startDate', event.target.value)} /></label>
+            <label>End date <span className="optional-mark">Optional</span><input type="date" value={form.endDate} onChange={(event) => update('endDate', event.target.value)} /></label>
+          </div>
+        </section>
+
+        <section className="conference-form-section">
+          <h3>Registration</h3>
+          <div className="conference-fields">
+            <label>Registration fee (NPR) <span className="required-mark">Required</span><input required type="number" min="0" step="1" placeholder="For example, 2500 (enter 0 if free)" value={form.registrationFee} onChange={(event) => update('registrationFee', event.target.value)} /><small>Enter the amount each delegate pays. Enter 0 if there is no fee.</small></label>
+            <label>Last day to register <span className="optional-mark">Optional</span><input type="date" value={form.registrationDeadline} onChange={(event) => update('registrationDeadline', event.target.value)} /></label>
+            <label>Who can register? <span className="optional-mark">Optional</span><input placeholder="For example, students aged 15-19" value={form.eligibility} onChange={(event) => update('eligibility', event.target.value)} /></label>
+            <label className="conference-check-field"><span>Allow people to register</span><input type="checkbox" checked={Boolean(form.registrationOpen)} onChange={(event) => update('registrationOpen', event.target.checked)} /><small>Turn this on only when you are ready to accept registrations.</small></label>
+          </div>
+        </section>
+
+        <section className="conference-form-section">
+          <h3>Committees and announcements</h3>
+          <div className="conference-fields">
+            <label className="conference-field-wide">Committees <span className="optional-mark">Optional</span><textarea placeholder={'Add one committee per line:\nDISEC | Disarmament and security | Managing weapons'} value={form.committees} onChange={(event) => update('committees', event.target.value)} /><small>For each line, write the committee name, then optional details and topic. Separate each part with |.</small></label>
+            <label className="conference-field-wide">Announcements <span className="optional-mark">Optional</span><textarea placeholder={'Add one announcement per line:\nRegistration is open | Sign up by May 1'} value={form.announcements} onChange={(event) => update('announcements', event.target.value)} /><small>For each line, write the announcement title, then |, then its message.</small></label>
+          </div>
+        </section>
+
+        <section className="conference-form-section">
+          <h3>Contact and social links</h3>
+          <div className="conference-fields">
+            <label>Contact email <span className="optional-mark">Optional</span><input type="email" placeholder="For example, mun@example.org" value={form.contactEmail} onChange={(event) => update('contactEmail', event.target.value)} /></label>
+            <label>Contact phone <span className="optional-mark">Optional</span><input type="tel" placeholder="For example, +977 98XXXXXXXX" value={form.contactPhone} onChange={(event) => update('contactPhone', event.target.value)} /></label>
+            <label>Contact website <span className="optional-mark">Optional</span><input type="url" placeholder="https://example.org" value={form.contactWebsite} onChange={(event) => update('contactWebsite', event.target.value)} /></label>
+            <label>Instagram page <span className="optional-mark">Optional</span><input type="url" placeholder="https://instagram.com/your-page" value={form.instagram} onChange={(event) => update('instagram', event.target.value)} /></label>
+            <label>Facebook page <span className="optional-mark">Optional</span><input type="url" placeholder="https://facebook.com/your-page" value={form.facebook} onChange={(event) => update('facebook', event.target.value)} /></label>
+            <label>LinkedIn page <span className="optional-mark">Optional</span><input type="url" placeholder="https://linkedin.com/company/your-page" value={form.linkedin} onChange={(event) => update('linkedin', event.target.value)} /></label>
+            <label>Other social website <span className="optional-mark">Optional</span><input type="url" placeholder="https://example.org" value={form.website} onChange={(event) => update('website', event.target.value)} /></label>
+          </div>
+        </section>
+
+        <section className="conference-form-section">
+          <h3>Pictures and colors</h3>
+          <div className="conference-fields">
+            <label>Conference logo <span className="optional-mark">Optional</span><input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(event) => setLogo(event.target.files?.[0] || null)} /><small>Choose a JPG, PNG, WebP, or HEIC image under 5 MB.</small></label>
+            <label>Cover picture <span className="optional-mark">Optional</span><input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(event) => setCoverImage(event.target.files?.[0] || null)} /><small>Choose a JPG, PNG, WebP, or HEIC image under 5 MB.</small></label>
+            <label>Payment QR picture <span className="optional-mark">Optional</span><input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" onChange={(event) => setPaymentQrImage(event.target.files?.[0] || null)} /><small>For manual payments. Choose a JPG, PNG, WebP, or HEIC image under 5 MB.</small></label>
+            <label>Page background color <span className="optional-mark">Optional</span><input type="color" value={form.themeBackground} onChange={(event) => update('themeBackground', event.target.value)} /></label>
+            <label>Page text color <span className="optional-mark">Optional</span><input type="color" value={form.themeText} onChange={(event) => update('themeText', event.target.value)} /></label>
+            <label>Main color <span className="optional-mark">Optional</span><input type="color" value={form.themePrimary} onChange={(event) => update('themePrimary', event.target.value)} /></label>
+            <label>Highlight color <span className="optional-mark">Optional</span><input type="color" value={form.themeAccent} onChange={(event) => update('themeAccent', event.target.value)} /></label>
+          </div>
+        </section>
         <ErrorMessage message={error} />
-        <div className="modal-actions"><Button quiet type="button" onClick={() => setEditorOpen(false)}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save conference'}</Button></div>
+        <div className="modal-actions"><Button quiet type="button" disabled={saving} onClick={() => setEditorOpen(false)}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? 'Saving...' : record ? 'Save Changes' : 'Create Conference'}</Button></div>
       </form>
     </Modal>}
   </PageFrame>

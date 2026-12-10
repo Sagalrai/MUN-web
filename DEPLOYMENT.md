@@ -69,11 +69,11 @@ The backend binds to `0.0.0.0` and respects the platform-provided `PORT`.
 ## Managing editions after deployment
 
 1. Sign in as an administrator and choose **Conferences**.
-2. Create an edition; enter dates, venue, eligibility, registration fee/deadline, committees, contact/social links, announcements, and theme.
+2. Select **Create Conference** and fill in the required name, short name, year, edition number, and registration fee. Add dates, location, eligibility, committees, contact details, announcements, and pictures when ready; these are optional.
 3. Upload the logo, cover image, and the payment QR for that edition. Cloudinary credentials are needed for uploads.
 4. Open registration when ready. The backend enforces the edition's status, open/closed flag, and deadline.
 5. Select **Make public** to activate the edition and update the public website. The previous active edition becomes upcoming.
-6. Use the dashboard header to switch the admin view between editions. Archive completed editions instead of deleting them; historical records and reports remain stored and accessible to administrators.
+6. Use the dashboard header to switch the admin view between editions. Archive completed editions instead of deleting them; historical records and reports remain stored and accessible to administrators. A conference can only be deleted if it has no registrations, payments, team members, or reports.
 
 OC access is bound to the conference on the OC account and is checked by the API on every conference-scoped request. OCs cannot switch to another edition using a modified frontend selection.
 
