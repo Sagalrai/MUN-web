@@ -47,7 +47,7 @@
 .society-home-highlights strong, .society-home-highlights small { display: block; }
 .society-home-highlights strong { color: #fff; font-size: 16px; font-weight: 800; }
 .society-home-highlights small { margin-top: 3px; color: #aeb8ca; font-size: 10px; }
-.society-home-collage { display: grid; min-width: 0; grid-template-columns: minmax(0, .9fr) minmax(0, 1.12fr); grid-template-rows: minmax(200px, 1fr) 126px 64px; gap: 12px; }
+.society-home-collage { display: grid; min-width: 0; grid-template-columns: minmax(0, .9fr) minmax(0, 1.12fr); grid-template-rows: minmax(200px, 1fr) 126px; gap: 12px; }
 .society-home-photo { position: relative; overflow: hidden; min-height: 360px; grid-column: 2; grid-row: 1 / span 2; border: 1px solid rgba(255,255,255,.2); border-radius: 19px; background: linear-gradient(145deg, #33435c, #202c41 50%, #693b30); box-shadow: 0 24px 70px rgba(0,0,0,.26); }
 .society-home-photo > img { display: block; width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; }
 .society-home-photo::after { position: absolute; inset: 35% 0 0; background: linear-gradient(transparent, rgba(6,11,23,.85)); content: ''; }
@@ -79,10 +79,6 @@
 .society-home-purpose-card.has-photo > span:last-child { color: rgba(255,255,255,.86); }
 .society-asset-picker { display: grid; align-content: start; gap: 7px; min-width: 0; }
 .society-admin-page .society-remove-image { justify-self: start; min-height: 30px; padding: 0 9px; color: #a13b2e; }
-.society-home-thumbnails { display: flex; min-width: 0; grid-column: 1 / span 2; grid-row: 3; gap: 8px; overflow: hidden; padding: 7px; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; background: rgba(255,255,255,.075); }
-.society-home-thumbnails img { width: 58px; min-width: 0; flex: 1 1 0; border-radius: 7px; object-fit: cover; }
-.society-home-thumbnail-note { display: flex; width: 100%; align-items: center; justify-content: center; gap: 10px; color: #d8deea; font-size: 10px; font-weight: 600; }
-.society-home-thumbnail-note span { color: #ff681b; }
 .society-upcoming-section { width: min(1540px, 100%); margin: 0 auto; padding: clamp(54px, 7vw, 88px) clamp(24px, 7vw, 104px); }
 .society-upcoming-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 25px; }
 .society-upcoming-heading .society-eyebrow { margin-bottom: 9px; }
@@ -133,7 +129,7 @@
 .society-hero-index { position: absolute; right: clamp(24px, 7vw, 104px); bottom: 30px; color: #71695d; font-size: 9px; font-weight: 700; letter-spacing: .17em; }
 .society-hero.has-image .society-hero-index { color: rgba(255,250,241,.75); }
 .society-section-title h2, .initiative-copy h2, .society-history-strip h2, .society-interior h2, .mun-site h2 { margin: 0; font-family: 'Playfair Display', Georgia, serif; font-size: clamp(32px, 4.5vw, 55px); font-weight: 500; letter-spacing: -.025em; line-height: 1.08; }
-.society-section, .society-gallery-preview { padding: clamp(70px, 9vw, 112px) clamp(24px, 12vw, 176px); }
+.society-section { padding: clamp(70px, 9vw, 112px) clamp(24px, 12vw, 176px); }
 .society-section-title { display: flex; align-items: end; justify-content: space-between; gap: 25px; margin-bottom: 34px; }
 .society-section-title > div > p:last-child { max-width: 520px; margin: 12px 0 0; color: var(--society-muted); line-height: 1.6; }
 .initiative-feature { display: grid; grid-template-columns: .9fr 1.1fr; min-height: 460px; background: #302d28; color: #fffaf1; }
@@ -193,7 +189,6 @@
   .leadership-card { animation: none; transition: none; }
   .leadership-card-photo img { transition: none; }
 }
-.society-gallery-preview { background: #eee8de; }
 .society-gallery-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 28px; }
 .society-gallery-grid figure { position: relative; min-width: 0; margin: 0; background: #e8e0d2; }
 .society-gallery-grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
@@ -348,7 +343,7 @@
   .society-highlight-icon { width: 34px; height: 34px; }
   .society-home-highlights strong { font-size: 13px; }
   .society-home-highlights small { font-size: 9px; }
-  .society-home-collage { grid-template-rows: minmax(175px, 1fr) 108px 50px; gap: 8px; }
+  .society-home-collage { grid-template-rows: minmax(175px, 1fr) 108px; gap: 8px; }
   .society-home-photo { min-height: 292px; border-radius: 14px; }
   .society-home-photo-placeholder { min-height: 292px; }
   .society-home-photo-caption { right: 12px; bottom: 12px; left: 12px; }
@@ -361,8 +356,6 @@
   .society-home-purpose-card { padding-left: 46px; }
   .society-purpose-icon { left: 10px; width: 28px; height: 28px; }
   .society-home-purpose-card strong { font-size: 11px; }
-  .society-home-thumbnails { gap: 5px; padding: 5px; }
-  .society-home-thumbnail-note { gap: 5px; font-size: 8px; }
   .society-upcoming-section { padding: 50px 18px 58px; }
   .society-upcoming-heading { align-items: flex-start; flex-direction: column; gap: 16px; margin-bottom: 19px; }
   .society-upcoming-heading > div > p:last-child { max-width: 320px; }
@@ -393,7 +386,7 @@
   .society-hero { min-height: 520px; padding: 65px 22px; }
   .society-hero-index { right: 22px; }
   .society-hero-actions { align-items: flex-start; flex-direction: column; gap: 15px; }
-  .society-section, .society-history-strip, .society-gallery-preview { padding: 64px 22px; }
+  .society-section, .society-history-strip { padding: 64px 22px; }
   .society-section-title { align-items: flex-start; flex-direction: column; }
   .society-card-grid, .board-preview-grid, .board-full-grid, .society-gallery-grid, .mission-grid, .principle-grid, .event-facts, .mun-committee-grid, .mun-previous-grid { grid-template-columns: 1fr; }
   .society-card-image { height: 210px; }

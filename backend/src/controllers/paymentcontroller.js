@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import Registration from '../models/Registration.js';
 import Payment from '../models/Payment.js';
 import Delegate from '../models/delegate.js';
-import { uploadImageBuffer } from '../services/cloudinary.js';
+import { uploadImageBuffer, validateImageBuffer } from '../services/cloudinary.js';
 
 const ownsRegistration = (req, registrationId) => req.registrationAccess?.registrationId === String(registrationId);
 const registrationAccessQuery = (req, registrationId) => ({
@@ -166,6 +166,7 @@ export const uploadPaymentProof = async (req, res) => {
     const registration = await Registration.findOne(registrationAccessQuery(req, registrationId));
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
     if (registration.status !== 'pending' || registration.paymentId) return res.status(409).json({ message: 'A payment has already been submitted for this registration' });
+    if (!validateImageBuffer(req.file.buffer)) return res.status(400).json({ message: 'The uploaded file is not a supported image' });
 
     const cloudinaryConfigured = process.env.CLOUDINARY_CLOUD_NAME
       && process.env.CLOUDINARY_API_KEY

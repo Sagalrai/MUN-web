@@ -35,15 +35,8 @@ export const createRegistration = async (req, res) => {
     // Resume an unfinished registration instead of creating a duplicate record.
     const existingRegistration = await Registration.findOne({ email: normalizedEmail, conferenceId: conference._id });
     if (existingRegistration) {
-      if (existingRegistration.status === 'pending') {
-        return res.status(200).json({
-          registration: existingRegistration,
-          accessToken: registrationToken(existingRegistration),
-          resumed: true
-        });
-      }
       return res.status(409).json({
-        message: 'This email already has a completed or rejected registration. Please contact the conference team.'
+        message: 'This email already has a registration for this conference. Please contact the conference team.'
       });
     }
 

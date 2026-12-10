@@ -62,11 +62,21 @@ const authLimiter = rateLimit({
   limit: 20,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
-  message: { message: 'Too many login attempts. Try again later.' },
+  message: { message: 'Too many authentication attempts. Try again later.' },
+});
+const publicActionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { message: 'Too many requests. Try again later.' },
 });
 
 app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/oc-login', authLimiter);
 app.use('/api/auth', authRoutes);
+app.use('/api/registration', publicActionLimiter);
+app.use('/api/payment', publicActionLimiter);
 app.use('/api/conferences', conferenceRoutes);
 app.use('/api/society', societyRoutes);
 app.use('/api/public', publicRoutes);

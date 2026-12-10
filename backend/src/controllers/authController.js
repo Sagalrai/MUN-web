@@ -23,7 +23,7 @@ export const login = async (req, res) => {
 
     res.json({ token, admin: { id: admin._id, name: admin.name, email: admin.email, role: admin.role } });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({ message: 'Unable to sign in' });
   }
 };
 
@@ -77,6 +77,6 @@ export const ocLogin = async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(500).json({ message: 'Unable to sign in' });
   }
 };

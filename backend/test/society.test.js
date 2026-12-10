@@ -319,7 +319,7 @@ test('local society image uploads work without Cloudinary credentials', async ()
   const original = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   for (const key of keys.slice(0, 3)) delete process.env[key];
   process.env.NODE_ENV = 'development';
-  const image = Buffer.from('small test image');
+  const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
   const res = response();
   try {
     await uploadSocietyImage({

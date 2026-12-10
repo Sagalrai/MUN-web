@@ -8,7 +8,7 @@ import HistoryMilestone from '../models/HistoryMilestone.js';
 import SocietyProfile from '../models/SocietyProfile.js';
 import SocietyOCMember from '../models/SocietyOCMember.js';
 import SocietyWebsiteCreator from '../models/SocietyWebsiteCreator.js';
-import { uploadImageBuffer } from '../services/cloudinary.js';
+import { uploadImageBuffer, validateImageBuffer } from '../services/cloudinary.js';
 
 const publicProfileFields = 'name shortName tagline introduction mission vision objectives values logo heroImage homePhoto1 homePhoto2 homePhoto3 contact socialLinks';
 const publicConferenceFields = 'name shortName slug year edition tagline description logo coverImage startDate endDate venue registrationFee registrationDeadline eligibility registrationOpen status committees contact socialLinks';
@@ -450,6 +450,9 @@ export const uploadSocietyImage = async (req, res) => {
   if (!cloudinaryConfigured) {
     if (process.env.NODE_ENV === 'production' || !['localhost', '127.0.0.1'].includes(req.hostname)) {
       return res.status(503).json({ message: 'Photo uploads are unavailable. Configure Cloudinary before adding profile photos.' });
+    }
+    if (!validateImageBuffer(req.file.buffer)) {
+      return res.status(400).json({ message: 'The uploaded file is not a supported image' });
     }
     const imageUrl = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
     return res.status(201).json({ url: imageUrl, publicId: '' });

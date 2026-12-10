@@ -118,7 +118,7 @@ function upcomingEventDate(event) {
 function SocietyHome() {
   const { data, error, loading } = useResource('/society')
   const { data: eventsData } = useResource('/society/events')
-  const { profile, board, ocMembers, history, activities, gallery, initiatives } = data || emptySociety
+  const { profile, board, ocMembers, history, activities, initiatives } = data || emptySociety
   const featured = initiatives?.[0]
   const upcomingEvents = (eventsData || [])
     .filter(isUpcomingEvent)
@@ -128,9 +128,8 @@ function SocietyHome() {
       return (Date.parse(a.startsAt || '') || Number.MAX_SAFE_INTEGER) - (Date.parse(b.startsAt || '') || Number.MAX_SAFE_INTEGER)
     })
     .slice(0, 3)
-  const heroPhoto = profile.homePhoto1 || profile.heroImage || featured?.image || gallery?.find((item) => item.image)?.image || activities?.find((item) => item.coverImage)?.coverImage || ''
-  const heroPhotoAlt = profile.homePhoto1 || profile.heroImage ? profile.name : gallery?.find((item) => item.image)?.caption || featured?.title || 'Parivartan Society community'
-  const thumbnails = gallery?.filter((item) => item.image && item.image !== heroPhoto).slice(0, 6) || []
+  const heroPhoto = profile.homePhoto1 || profile.heroImage || featured?.image || activities?.find((item) => item.coverImage)?.coverImage || ''
+  const heroPhotoAlt = profile.homePhoto1 || profile.heroImage ? profile.name : featured?.title || 'Parivartan Society community'
   return <SiteFrame profile={profile}>
     <ContentState loading={loading} error={error}>
       <main>
@@ -166,9 +165,6 @@ function SocietyHome() {
                 {profile.homePhoto3 && <img className="society-home-card-photo" src={profile.homePhoto3} alt="" />}
                 {!profile.homePhoto3 && <span className="society-purpose-icon"><CalendarDays size={20} /></span>}<strong>Our projects</strong><span>See the work students are building together.</span>
               </Link>
-              <div className="society-home-thumbnails">
-                {thumbnails.length ? thumbnails.map((item) => <img src={item.image} alt={item.caption || item.eventName || 'Parivartan Society event'} key={item._id} />) : <div className="society-home-thumbnail-note">Events <span>Â·</span> Conferences <span>Â·</span> Community projects</div>}
-              </div>
             </div>
           </div>
         </section>
@@ -201,10 +197,6 @@ function SocietyHome() {
 
         <LeadershipSection board={board} ocMembers={ocMembers} />
 
-        {gallery?.length > 0 && <section className="society-gallery-preview">
-          <SectionTitle eyebrow="Gallery" title="Parivartan Society events." href="/gallery" linkLabel="View gallery" />
-          <GalleryGrid items={gallery.slice(0, 4)} />
-        </section>}
       </main>
     </ContentState>
   </SiteFrame>

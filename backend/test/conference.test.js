@@ -11,6 +11,7 @@ import Payment from '../src/models/Payment.js';
 import { createRegistration } from '../src/controllers/registrationController.js';
 import { getPublicDelegateInConference } from '../src/controllers/delegateController.js';
 import { initiatePayment, uploadPaymentProof, verifyPayment } from '../src/controllers/paymentcontroller.js';
+import { validateImageBuffer } from '../src/services/cloudinary.js';
 
 const firstConferenceId = new mongoose.Types.ObjectId();
 const secondConferenceId = new mongoose.Types.ObjectId();
@@ -127,6 +128,33 @@ test('new registrations persist the selected conference and its fee snapshot', a
   }
 });
 
+test('existing pending registrations cannot mint a resume token', async () => {
+  const originalFindOne = Registration.findOne;
+  Registration.findOne = async () => ({ _id: new mongoose.Types.ObjectId(), status: 'pending', conferenceId: firstConferenceId });
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  try {
+    await createRegistration({
+      body: { name: 'Test Delegate', email: 'test@example.com', phone: '+9779812345678', school: 'Test School', age: 16, grade: '10' },
+      conference: { _id: firstConferenceId, registrationOpen: true, status: 'active', registrationFee: 2500 },
+    }, response);
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.body.accessToken, undefined);
+  } finally {
+    Registration.findOne = originalFindOne;
+  }
+});
+
+test('uploaded image bytes must have a supported image signature', () => {
+  assert.equal(validateImageBuffer(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])), true);
+  assert.equal(validateImageBuffer(Buffer.from('not-an-image')), false);
+  assert.equal(validateImageBuffer(Buffer.from('GIF89a')), false);
+});
+
 test('manual payment proof creates a payment in the registration conference', async () => {
   const originals = {
     findOne: Registration.findOne,
@@ -158,7 +186,7 @@ test('manual payment proof creates a payment in the registration conference', as
   try {
     await uploadPaymentProof({
       body: { registrationId: String(registration._id), transactionId: 'MANUAL-REF-01' },
-      file: { buffer: Buffer.from('proof'), mimetype: 'image/png' },
+      file: { buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]), mimetype: 'image/png' },
       registrationAccess: { registrationId: String(registration._id), conferenceId: String(firstConferenceId) },
     }, response);
     assert.equal(response.statusCode, 201);
