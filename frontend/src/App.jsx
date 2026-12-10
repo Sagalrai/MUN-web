@@ -4,6 +4,7 @@ import { Archive, ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, Chevro
 import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { API_URL, api } from './api'
+import RegistrationRecovery from './RegistrationRecovery'
 import { compressPhoto } from './image'
 import SocietySite from './SocietySite'
 import SocietyManagementPage from './SocietyManagementPage'
@@ -253,7 +254,7 @@ function MemberPage({ type, notify }) {
         <thead><tr><th>{isDelegate ? 'Delegate' : 'Member'}</th>{isDelegate ? <><th>Country</th><th>Committee</th><th>School</th></> : <><th>Roles</th><th>School</th></>}<th /><th /></tr></thead>
         <tbody>{rows.map((row) => <tr key={row._id}>
           <td><div className="person-cell"><MemberPhoto row={row} /><div><strong>{row.name}</strong><small>{row.delegateId || row.volunteerId}</small></div></div></td>
-          {isDelegate ? <><td>{row.country}</td><td><span className="committee-tag">{row.committee}</span></td><td>{row.school}</td></> : <><td><span className="committee-tag">{row.role}</span></td><td>{row.school}</td>}
+          {isDelegate ? <><td>{row.country}</td><td><span className="committee-tag">{row.committee}</span></td><td>{row.school}</td></> : <><td><span className="committee-tag">{row.role}</span></td><td>{row.school}</td></>}
           <td /><td><div className="row-actions">
             <button className="row-action" title="View details" onClick={() => setDetail(row)}><ArrowUpRight size={16} /></button>
             <button className="row-action" title="Edit" onClick={() => setModal({ type, record: row })}><Pencil size={15} /></button>
@@ -289,20 +290,7 @@ function RegistrationPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
-  const [recoveryEmail, setRecoveryEmail] = useState('');
-  const [recoveryCode, setRecoveryCode] = useState('');
-  const [recoveryCodeSent, setRecoveryCodeSent] = useState(false);
-  const [recoveryMessage, setRecoveryMessage] = useState('');
-  const [recoveryError, setRecoveryError] = useState('');
-  const [recoveryLoading, setRecoveryLoading] = useState(false);
-  const [recoveryCooldown, setRecoveryCooldown] = useState(0);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    if (!recoveryCooldown) return undefined;
-    const timer = window.setTimeout(() => setRecoveryCooldown((remaining) => Math.max(remaining - 1, 0)), 1000);
-    return () => window.clearTimeout(timer);
-  }, [recoveryCooldown]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -317,63 +305,15 @@ function RegistrationPage() {
       navigate(`/payment/${result.registration._id}`);
     } catch (e) {
       setError(e.message);
-      if (e.message.includes('already has a registration')) {
-        setRecoveryEmail(form.email);
-        setRecoveryOpen(true);
-      }
+      if (e.message.includes('already has a registration')) setRecoveryOpen(true);
     } finally {
       setLoading(false);
     }
   };
 
-  const requestRecovery = async (event) => {
-    event.preventDefault();
-    setRecoveryLoading(true);
-    setRecoveryError('');
-    setRecoveryMessage('');
-    try {
-      const result = await api('/registration/recovery/request', {
-        method: 'POST',
-        body: JSON.stringify({ email: recoveryEmail, conferenceId: conference._id }),
-      });
-      setRecoveryCodeSent(true);
-      setRecoveryCooldown(60);
-      setRecoveryMessage(result.message);
-    } catch (recoveryRequestError) {
-      setRecoveryError(recoveryRequestError.message);
-    } finally {
-      setRecoveryLoading(false);
-    }
-  };
-
-  const verifyRecovery = async (event) => {
-    event.preventDefault();
-    setRecoveryLoading(true);
-    setRecoveryError('');
-    try {
-      const result = await api('/registration/recovery/verify', {
-        method: 'POST',
-        body: JSON.stringify({ email: recoveryEmail, code: recoveryCode, conferenceId: conference._id }),
-      });
-      localStorage.setItem('qrmun_registration_token', result.accessToken);
-      navigate(`/payment/${result.registration._id}`);
-    } catch (recoveryVerifyError) {
-      setRecoveryError(recoveryVerifyError.message);
-    } finally {
-      setRecoveryLoading(false);
-    }
-  };
-
   if (!conference && !conferenceError) return <Loading />
   return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest logo={conference?.logo} /><strong>{conference?.name || 'Conference registration'}</strong></div><p className="eyebrow">Registration</p><h1>{acceptsRegistration(conference) ? 'Join the conference.' : 'Registration is closed.'}</h1>{acceptsRegistration(conference) ? <><p>{conference.description}</p><p><strong>Fee:</strong> Rs. {Number(conference.registrationFee).toLocaleString()}{conference.registrationDeadline && <> · <strong>Deadline:</strong> {new Date(conference.registrationDeadline).toLocaleDateString()}</>}</p><form onSubmit={submit}><label>Full Name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} type="text" /></label><label>Email<input required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} type="email" /></label><label>Phone<PhoneField value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} /></label><label>School<input required value={form.school} onChange={(e) => setForm({ ...form, school: e.target.value })} type="text" /></label><div className="form-row"><label>Age<input required value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} type="number" /></label><label>Grade<input required value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} type="text" /></label></div><ErrorMessage message={error || conferenceError} /><Button type="submit" disabled={loading}>{loading ? 'Registering...' : 'Continue to Payment'}</Button></form></> : <><p>{conferenceError || 'Please contact the conference team for information about the next registration period.'}</p><a className="button button-quiet" href="/">Back to conference</a></>}
-    <section className="registration-recovery">
-      {!recoveryOpen
-        ? <button className="button button-quiet" type="button" onClick={() => { setRecoveryEmail(form.email); setRecoveryOpen(true); setRecoveryError(''); setRecoveryMessage('') }}>Already started registration? Recover access</button>
-        : <><h2>Recover a pending registration</h2><p>We’ll email a one-time code if this address has a pending registration.</p>{recoveryCodeSent
-          ? <form onSubmit={verifyRecovery}><label>Email<input required type="email" autoComplete="email" value={recoveryEmail} onChange={(event) => setRecoveryEmail(event.target.value)} /></label><label>Six-digit code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={recoveryCode} onChange={(event) => setRecoveryCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label><ErrorMessage message={recoveryError} /><p role="status">{recoveryMessage}</p><Button type="submit" disabled={recoveryLoading || recoveryCode.length !== 6}>{recoveryLoading ? 'Verifying...' : 'Verify code and continue'}</Button><Button quiet type="button" disabled={recoveryLoading || recoveryCooldown > 0} onClick={() => { setRecoveryCodeSent(false); setRecoveryCode(''); setRecoveryError('') }}>{recoveryCooldown ? `Request another code in ${recoveryCooldown}s` : 'Request another code'}</Button></form>
-          : <form onSubmit={requestRecovery}><label>Email<input required type="email" autoComplete="email" value={recoveryEmail} onChange={(event) => setRecoveryEmail(event.target.value)} /></label><ErrorMessage message={recoveryError} /><Button type="submit" disabled={recoveryLoading}>{recoveryLoading ? 'Sending...' : 'Email recovery code'}</Button></form>}
-        </>}
-    </section>
+    {conference && <RegistrationRecovery conferenceId={conference._id} initialEmail={form.email} initialOpen={recoveryOpen} onRecovered={(result) => { localStorage.setItem('qrmun_registration_token', result.accessToken); navigate(`/payment/${result.registration._id}`) }} />}
   </div><Signature /></main> }
 
 function PaymentPage() {
