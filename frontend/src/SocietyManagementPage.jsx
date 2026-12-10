@@ -382,7 +382,7 @@ function SocietyManagementPage({ notify }) {
     update(`${key}PublicId`, '')
     setAsset((current) => { const next = { ...current }; delete next[key]; return next })
   }
-  const recordList = tab === 'profile' ? [] : content?.[tab] || []
+  const recordList = tab === 'profile' ? [] : tab === 'oc' ? content?.ocMembers || [] : content?.[tab] || []
   const imageField = ['board', 'history', 'oc'].includes(tab) ? 'photo' : tab === 'gallery' ? 'image' : tab === 'initiatives' ? 'image' : 'coverImage'
   const addLabel = tab === 'board' ? 'Add Board Member' : tab === 'oc' ? 'Add OC Member' : 'Add item'
   const editorTitle = tab === 'board' ? 'Board Member' : tab === 'oc' ? 'OC Member' : 'item'
