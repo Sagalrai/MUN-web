@@ -13,15 +13,22 @@ const registrationAccessQuery = (req, registrationId) => ({
 const createDelegateIfNeeded = async (registration) => {
   const existing = await Delegate.findOne({ email: registration.email, conferenceId: registration.conferenceId });
   if (existing) return existing;
-  return new Delegate({
-    conferenceId: registration.conferenceId,
-    name: registration.name,
-    email: registration.email,
-    phone: registration.phone,
-    school: registration.school,
-    committee: 'TBD',
-    country: 'TBD',
-  }).save();
+  try {
+    return await new Delegate({
+      conferenceId: registration.conferenceId,
+      name: registration.name,
+      email: registration.email,
+      phone: registration.phone,
+      school: registration.school,
+      committee: 'TBD',
+      country: 'TBD',
+    }).save();
+  } catch (error) {
+    if (error?.code !== 11000) throw error;
+    const createdByConcurrentRequest = await Delegate.findOne({ email: registration.email, conferenceId: registration.conferenceId });
+    if (createdByConcurrentRequest) return createdByConcurrentRequest;
+    throw error;
+  }
 };
 
 export const initiatePayment = async (req, res) => {
@@ -44,14 +51,40 @@ export const initiatePayment = async (req, res) => {
     const secretKey = process.env.ESEWA_SECRET_KEY;
     if (!productCode || !secretKey) return res.status(503).json({ message: 'eSewa payment is not configured yet. Use manual payment or contact the conference team.' });
 
-    const transactionUuid = `MUN-${registrationId}-${crypto.randomUUID()}`;
-    const amount = Number(registration.registrationFee).toFixed(2);
+    let payment = await Payment.findOne({ registrationId, conferenceId: registration.conferenceId });
+    if (payment && (payment.gateway !== 'esewa' || payment.status !== 'pending')) {
+      return res.status(409).json({ message: 'A prior payment attempt exists. Contact the conference team for assistance.' });
+    }
+
+    if (!payment) {
+      const transactionUuid = `MUN-${registrationId}-${crypto.randomUUID()}`;
+      try {
+        payment = await new Payment({
+          conferenceId: registration.conferenceId,
+          registrationId,
+          transactionId: transactionUuid,
+          amount: registration.registrationFee,
+          status: 'pending',
+          gateway: 'esewa',
+        }).save();
+      } catch (error) {
+        if (error?.code !== 11000) throw error;
+        payment = await Payment.findOne({ registrationId, conferenceId: registration.conferenceId });
+        if (!payment || payment.gateway !== 'esewa' || payment.status !== 'pending') throw error;
+      }
+    }
+
+    if (Number(payment.amount) !== Number(registration.registrationFee)) {
+      return res.status(409).json({ message: 'Payment amount does not match the registration fee. Contact the conference team.' });
+    }
+
+    const transactionUuid = payment.transactionId;
+    const amount = Number(payment.amount).toFixed(2);
     const signedFieldNames = 'total_amount,transaction_uuid,product_code';
     const signature = crypto.createHmac('sha256', secretKey)
       .update(`total_amount=${amount},transaction_uuid=${transactionUuid},product_code=${productCode}`)
       .digest('base64');
 
-    const payment = await new Payment({ conferenceId: registration.conferenceId, registrationId, transactionId: transactionUuid, amount: registration.registrationFee, status: 'pending', gateway: 'esewa' }).save();
     registration.paymentMethod = 'esewa';
     registration.paymentId = payment._id;
     await registration.save();
@@ -102,6 +135,12 @@ export const verifyPayment = async (req, res) => {
     if (!payment) return res.status(404).json({ message: 'Payment transaction not found' });
     if (payment.gateway !== 'esewa') return res.status(400).json({ message: 'This payment is not an eSewa transaction' });
 
+    if (payment.status === 'success') {
+      registration.status = 'verified';
+      await registration.save();
+      const delegate = await createDelegateIfNeeded(registration);
+      return res.json({ success: true, status: 'verified', delegateId: delegate.delegateId });
+    }
     const productCode = process.env.ESEWA_PRODUCT_CODE;
     if (!productCode) return res.status(503).json({ message: 'eSewa verification is not configured' });
     const verifyUrl = new URL(process.env.ESEWA_VERIFY_URL || 'https://rc.esewa.com.np/api/epay/transaction/status/');
@@ -109,15 +148,26 @@ export const verifyPayment = async (req, res) => {
     verifyUrl.searchParams.set('total_amount', payment.amount.toFixed(2));
     verifyUrl.searchParams.set('transaction_uuid', transactionUuid);
 
-    const response = await fetch(verifyUrl, { headers: { Accept: 'application/json' } });
+    let response;
+    try {
+      response = await fetch(verifyUrl, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
+    } catch {
+      return res.status(502).json({ message: 'Unable to reach eSewa. Retry verification shortly.' });
+    }
     if (!response.ok) return res.status(502).json({ message: 'Unable to verify payment with eSewa' });
-    const result = await response.json();
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      return res.status(502).json({ message: 'eSewa returned an invalid verification response' });
+    }
 
-    const resultMatchesTransaction = result.transaction_uuid === transactionUuid
-      && (!result.product_code || result.product_code === productCode)
-      && (!result.total_amount || Number(result.total_amount) === Number(payment.amount));
+    const resultMatchesTransaction = result?.transaction_uuid === transactionUuid
+      && result?.product_code === productCode
+      && Number.isFinite(Number(result?.total_amount))
+      && Number(result.total_amount).toFixed(2) === Number(payment.amount).toFixed(2);
 
-    if (result.status === 'COMPLETE' && resultMatchesTransaction) {
+    if (result?.status === 'COMPLETE' && resultMatchesTransaction) {
       payment.status = 'success';
       await payment.save();
       registration.status = 'verified';
@@ -126,13 +176,11 @@ export const verifyPayment = async (req, res) => {
       return res.json({ success: true, status: 'verified', delegateId: delegate.delegateId });
     }
 
-    if (result.status === 'PENDING') return res.json({ success: false, status: 'pending', message: 'Payment is still pending' });
-
-    payment.status = 'failed';
-    await payment.save();
-    registration.status = 'failed';
-    await registration.save();
-    return res.json({ success: false, status: 'failed', message: 'Payment failed or was not completed' });
+    if (result?.status === 'COMPLETE') {
+      return res.status(502).json({ message: 'The payment details returned by eSewa did not match this transaction.' });
+    }
+    if (result?.status === 'PENDING') return res.json({ success: false, status: 'pending', message: 'Payment is still pending' });
+    return res.status(502).json({ message: 'Payment is not confirmed yet. Retry verification later.' });
   } catch (error) {
     res.status(500).json({ message: 'Unable to verify payment' });
   }
@@ -165,7 +213,15 @@ export const uploadPaymentProof = async (req, res) => {
 
     const registration = await Registration.findOne(registrationAccessQuery(req, registrationId));
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
-    if (registration.status !== 'pending' || registration.paymentId) return res.status(409).json({ message: 'A payment has already been submitted for this registration' });
+    const existingPayment = await Payment.findOne({ registrationId, conferenceId: registration.conferenceId });
+    if (existingPayment && existingPayment.gateway !== 'manual') {
+      return res.status(409).json({ message: 'A different payment method has already been started for this registration' });
+    }
+    const retryingManualPayment = existingPayment?.gateway === 'manual'
+      && ['pending', 'rejected'].includes(existingPayment.status)
+      && ['pending', 'rejected'].includes(registration.status);
+    if (registration.status !== 'pending' && !retryingManualPayment) return res.status(409).json({ message: 'A payment has already been submitted for this registration' });
+    if (registration.paymentId && !retryingManualPayment) return res.status(409).json({ message: 'A payment has already been submitted for this registration' });
     if (!validateImageBuffer(req.file.buffer)) return res.status(400).json({ message: 'The uploaded file is not a supported image' });
 
     const cloudinaryConfigured = process.env.CLOUDINARY_CLOUD_NAME
@@ -174,7 +230,26 @@ export const uploadPaymentProof = async (req, res) => {
     const uploaded = cloudinaryConfigured
       ? await uploadImageBuffer(req.file.buffer, { folder: 'qrmun/payment-proofs' })
       : null;
-    const payment = await new Payment({ conferenceId: registration.conferenceId, registrationId, transactionId: paymentReference, amount: registration.registrationFee, status: 'pending', gateway: 'manual' }).save();
+    const payment = existingPayment || new Payment({
+      conferenceId: registration.conferenceId,
+      registrationId,
+      transactionId: paymentReference,
+      amount: registration.registrationFee,
+      status: 'pending',
+      gateway: 'manual',
+    });
+    if (existingPayment?.status === 'rejected') {
+      payment.attempts.push({
+        transactionId: payment.transactionId,
+        amount: payment.amount,
+        status: payment.status,
+        resolvedAt: payment.updatedAt || new Date(),
+      });
+    }
+    payment.transactionId = paymentReference;
+    payment.amount = registration.registrationFee;
+    payment.status = 'pending';
+    await payment.save();
     if (uploaded) {
       registration.paymentProof = uploaded.secure_url;
       registration.paymentProofPublicId = uploaded.public_id;
@@ -237,7 +312,14 @@ export const confirmManualPayment = async (req, res) => {
   try {
     const registration = await Registration.findOne({ _id: req.params.registrationId, conferenceId: req.conference._id });
     if (!registration) return res.status(404).json({ message: 'Registration not found' });
-    if (registration.status === 'verified') return res.status(409).json({ message: 'Payment is already verified' });
+    if (registration.status === 'verified' && registration.paymentId) {
+      const verifiedPayment = await Payment.findOne({ _id: registration.paymentId, registrationId: registration._id, conferenceId: req.conference._id, status: 'success' });
+      if (verifiedPayment) {
+        const delegate = await createDelegateIfNeeded(registration);
+        return res.json({ success: true, message: 'Manual payment already confirmed', delegateId: delegate.delegateId });
+      }
+      return res.status(409).json({ message: 'Payment is already verified' });
+    }
     if (registration.status !== 'paid' || !registration.paymentId) return res.status(400).json({ message: 'No submitted payment proof exists for this registration' });
 
     const payment = await Payment.findOne({ _id: registration.paymentId, registrationId: registration._id, conferenceId: req.conference._id });

@@ -12,7 +12,7 @@ import volunteerRoutes from './routes/volunteerRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import registrationRoutes from './routes/registrationroutes.js';
 import paymentRoutes from './routes/paymentroutes.js';
-import { requireAuth, requireAdmin } from './middleware/auth.js';
+import { requireAuth, requireAdmin, requireStaff } from './middleware/auth.js';
 import publicRoutes from './routes/publicRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import importRoutes from './routes/importRoutes.js';
@@ -71,15 +71,29 @@ const publicActionLimiter = rateLimit({
   legacyHeaders: false,
   message: { message: 'Too many requests. Try again later.' },
 });
+const publicVerificationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { message: 'Too many verification requests. Try again later.' },
+});
 
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/oc-login', authLimiter);
 app.use('/api/auth', authRoutes);
+app.use('/api/registration/recovery', rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { message: 'Too many recovery attempts. Try again later.' },
+}));
 app.use('/api/registration', publicActionLimiter);
 app.use('/api/payment', publicActionLimiter);
 app.use('/api/conferences', conferenceRoutes);
 app.use('/api/society', societyRoutes);
-app.use('/api/public', publicRoutes);
+app.use('/api/public', publicVerificationLimiter, publicRoutes);
 app.use('/api/registration', registrationRoutes);
 app.use('/api/payment', paymentRoutes);
 app.use('/api/delegates', requireAuth, requireAdmin, requireConference, delegateRoutes);
@@ -87,7 +101,7 @@ app.use('/api/ocs', requireAuth, requireAdmin, requireConference, ocRoutes);
 app.use('/api/volunteers', requireAuth, requireAdmin, requireConference, volunteerRoutes);
 app.use('/api/dashboard', requireAuth, requireAdmin, requireConference, dashboardRoutes);
 app.use('/api/import', requireAuth, requireAdmin, requireConference, importRoutes);
-app.use('/api/reports', requireAuth, requireConference, reportRoutes);
+app.use('/api/reports', requireAuth, requireStaff, requireConference, reportRoutes);
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({

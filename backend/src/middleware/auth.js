@@ -20,6 +20,13 @@ export const requireAdmin = (req, res, next) => {
   next();
 };
 
+export const requireStaff = (req, res, next) => {
+  const isAdmin = Boolean(req.admin?.adminId && req.admin?.userType !== 'oc');
+  const isOc = req.admin?.userType === 'oc' && req.admin?.userId && req.admin?.conferenceId;
+  if (!isAdmin && !isOc) return res.status(403).json({ message: 'Staff access required' });
+  next();
+};
+
 // Delegates do not have staff accounts. This token grants access only to the
 // registration created in the same browser; it cannot grant dashboard access.
 export const requireRegistrationAccess = (req, res, next) => {

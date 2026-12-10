@@ -1,4 +1,5 @@
 import Oc from '../models/Oc.js';
+import { getPagination, pageResult } from '../utils/pagination.js';
 
 export const getOcs = async (req, res) => {
   try {
@@ -6,6 +7,7 @@ export const getOcs = async (req, res) => {
     const query = { conferenceId: req.conference._id };
 
     if (search) {
+      if (typeof search !== 'string' || search.length > 100) return res.status(400).json({ message: 'Search must be 100 characters or fewer' });
       const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
         { name: { $regex: escapedSearch, $options: 'i' } },
@@ -18,8 +20,12 @@ export const getOcs = async (req, res) => {
     if (role) query.role = role;
     if (school) query.school = school;
 
-    const ocs = await Oc.find(query).sort({ createdAt: -1 });
-    res.json(ocs);
+    const pagination = getPagination(req.query);
+    const [ocs, total] = await Promise.all([
+      Oc.find(query).sort({ createdAt: -1, _id: -1 }).skip(pagination.skip).limit(pagination.limit),
+      Oc.countDocuments(query),
+    ]);
+    res.json(pageResult(ocs, total, pagination));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

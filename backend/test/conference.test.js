@@ -3,15 +3,16 @@ import test from 'node:test';
 import mongoose from 'mongoose';
 import Conference from '../src/models/Conference.js';
 import { conferenceFilter, requireConference } from '../src/middleware/conference.js';
-import { requireAdmin } from '../src/middleware/auth.js';
+import { requireAdmin, requireStaff } from '../src/middleware/auth.js';
 import { isConferenceRegistrationOpen } from '../src/services/registrationPolicy.js';
 import Registration from '../src/models/Registration.js';
 import Delegate from '../src/models/delegate.js';
 import Payment from '../src/models/Payment.js';
-import { createRegistration } from '../src/controllers/registrationController.js';
+import { createRegistration, requestRegistrationRecovery, verifyRegistrationRecovery } from '../src/controllers/registrationController.js';
 import { getPublicDelegateInConference } from '../src/controllers/delegateController.js';
 import { initiatePayment, uploadPaymentProof, verifyPayment } from '../src/controllers/paymentcontroller.js';
 import { validateImageBuffer } from '../src/services/cloudinary.js';
+import { hashRecoveryCode } from '../src/services/registrationRecovery.js';
 
 const firstConferenceId = new mongoose.Types.ObjectId();
 const secondConferenceId = new mongoose.Types.ObjectId();
@@ -73,6 +74,19 @@ test('OC credentials cannot access administrator-only conference management', ()
   };
   let nextCalled = false;
   requireAdmin({ admin: { userType: 'oc', userId: 'oc-user' } }, res, () => { nextCalled = true; });
+  assert.equal(nextCalled, false);
+  assert.equal(res.statusCode, 403);
+});
+
+test('registration tokens cannot read staff reports', () => {
+  const res = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  let nextCalled = false;
+  requireStaff({ admin: { type: 'registration', registrationId: 'registration-id' } }, res, () => { nextCalled = true; });
   assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 403);
 });
@@ -149,6 +163,108 @@ test('existing pending registrations cannot mint a resume token', async () => {
   }
 });
 
+test('recovery sends a one-time code without returning it or exposing registration existence', async () => {
+  const originals = {
+    findOne: Registration.findOne,
+    findOneAndUpdate: Registration.findOneAndUpdate,
+    fetch: globalThis.fetch,
+    env: ['JWT_SECRET', 'RESEND_API_KEY', 'EMAIL_FROM'].map((key) => [key, process.env[key]]),
+  };
+  const registration = { _id: new mongoose.Types.ObjectId(), recoveryRequestedAt: null };
+  let savedFields;
+  let sentCode;
+  Registration.findOne = () => ({ select: async () => registration });
+  Registration.findOneAndUpdate = (filter, update) => ({
+    select: async () => {
+      assert.equal(String(filter._id), String(registration._id));
+      assert.equal(filter.status, 'pending');
+      savedFields = update.$set;
+      return { _id: registration._id };
+    },
+  });
+  process.env.JWT_SECRET = 'registration-recovery-test-secret';
+  process.env.RESEND_API_KEY = 'test-key';
+  process.env.EMAIL_FROM = 'QRMUN <test@example.com>';
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, 'https://api.resend.com/emails');
+    sentCode = JSON.parse(options.body).text.match(/\b\d{6}\b/)[0];
+    return { ok: true };
+  };
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  try {
+    await requestRegistrationRecovery({
+      body: { email: 'test@example.com' },
+      conference: { _id: firstConferenceId },
+    }, response);
+    assert.equal(response.statusCode, 202);
+    assert.equal(response.body.message, 'If a pending registration matches, a recovery code has been emailed.');
+    assert.equal(response.body.code, undefined);
+    assert.equal(savedFields.recoveryCodeHash, hashRecoveryCode(String(registration._id), 'test@example.com', sentCode));
+    assert.notEqual(savedFields.recoveryCodeHash, sentCode);
+    assert.equal(savedFields.recoveryAttempts, 0);
+    assert.equal(savedFields.recoveryExpiresAt.getTime() - savedFields.recoveryRequestedAt.getTime(), 10 * 60 * 1000);
+  } finally {
+    Registration.findOne = originals.findOne;
+    Registration.findOneAndUpdate = originals.findOneAndUpdate;
+    globalThis.fetch = originals.fetch;
+    for (const [key, value] of originals.env) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('recovery verification consumes the code atomically and issues registration access', async () => {
+  const originals = {
+    findOne: Registration.findOne,
+    findOneAndUpdate: Registration.findOneAndUpdate,
+    env: ['JWT_SECRET'].map((key) => [key, process.env[key]]),
+  };
+  const registration = {
+    _id: new mongoose.Types.ObjectId(),
+    conferenceId: firstConferenceId,
+    recoveryCodeHash: '',
+  };
+  process.env.JWT_SECRET = 'registration-recovery-test-secret';
+  registration.recoveryCodeHash = hashRecoveryCode(String(registration._id), 'test@example.com', '123456');
+  Registration.findOne = () => ({ select: async () => registration });
+  Registration.findOneAndUpdate = (filter, update) => ({
+    select: async () => {
+      assert.equal(filter.recoveryCodeHash, registration.recoveryCodeHash);
+      assert.equal(filter.recoveryAttempts.$lt, 5);
+      assert.deepEqual(update.$unset, { recoveryCodeHash: 1, recoveryExpiresAt: 1 });
+      return { _id: registration._id, conferenceId: firstConferenceId };
+    },
+  });
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  try {
+    await verifyRegistrationRecovery({
+      body: { email: 'test@example.com', code: '123456' },
+      conference: { _id: firstConferenceId },
+    }, response);
+    assert.equal(response.statusCode, 200);
+    assert.equal(String(response.body.registration._id), String(registration._id));
+    assert.ok(response.body.accessToken);
+  } finally {
+    Registration.findOne = originals.findOne;
+    Registration.findOneAndUpdate = originals.findOneAndUpdate;
+    for (const [key, value] of originals.env) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 test('uploaded image bytes must have a supported image signature', () => {
   assert.equal(validateImageBuffer(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])), true);
   assert.equal(validateImageBuffer(Buffer.from('not-an-image')), false);
@@ -158,6 +274,7 @@ test('uploaded image bytes must have a supported image signature', () => {
 test('manual payment proof creates a payment in the registration conference', async () => {
   const originals = {
     findOne: Registration.findOne,
+    paymentFindOne: Payment.findOne,
     registrationSave: Registration.prototype.save,
     paymentSave: Payment.prototype.save,
     cloudinary: ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET'].map((key) => [key, process.env[key]]),
@@ -175,6 +292,7 @@ test('manual payment proof creates a payment in the registration conference', as
     assert.equal(String(query.conferenceId), String(firstConferenceId));
     return registration;
   };
+  Payment.findOne = async () => null;
   Payment.prototype.save = async function save() { savedPayment = this; return this; };
   for (const key of ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']) delete process.env[key];
   const response = {
@@ -196,6 +314,7 @@ test('manual payment proof creates a payment in the registration conference', as
     assert.equal(registration.status, 'paid');
   } finally {
     Registration.findOne = originals.findOne;
+    Payment.findOne = originals.paymentFindOne;
     Registration.prototype.save = originals.registrationSave;
     Payment.prototype.save = originals.paymentSave;
     for (const [key, value] of originals.cloudinary) {

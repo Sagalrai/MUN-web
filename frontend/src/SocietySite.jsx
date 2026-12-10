@@ -38,7 +38,7 @@ function SiteFrame({ profile = emptySociety.profile, children }) {
           {contentProfile.contact?.phone && <a href={`tel:${contentProfile.contact.phone}`}><Phone size={13} />{contentProfile.contact.phone}</a>}
           {contentProfile.contact?.email && <a href={`mailto:${contentProfile.contact.email}`}><Mail size={13} />{contentProfile.contact.email}</a>}
         </div>
-        <div className="society-utility-links"><Link to="/events">Upcoming events</Link><span aria-hidden="true">Â·</span><Link to="/activities">Our work</Link></div>
+        <div className="society-utility-links"><Link to="/events">Upcoming events</Link><span aria-hidden="true">Â·</span><Link to="/gallery">Our work</Link></div>
       </div>
     </div>
     <header className="society-nav">
@@ -47,7 +47,7 @@ function SiteFrame({ profile = emptySociety.profile, children }) {
         <span><strong>{contentProfile.name || 'Parivartan Society'}</strong><small>Student-led society</small></span>
       </Link>
       <nav aria-label="Main navigation">
-        <Link to="/">Home</Link><Link to="/about">About</Link><Link to="/activities">Our work</Link>
+        <Link to="/">Home</Link><Link to="/about">About</Link><Link to="/gallery">Our work</Link>
         <Link to="/events">Events</Link><Link to="/team">Our team</Link>
       </nav>
       {contentProfile.contact?.email
@@ -57,7 +57,7 @@ function SiteFrame({ profile = emptySociety.profile, children }) {
     {children}
     <footer className="society-footer">
       <div><strong>{contentProfile.name || 'Parivartan Society'}</strong></div>
-      <div className="society-footer-links"><Link to="/about">About</Link><Link to="/activities">Activities</Link><Link to="/events">Events</Link><Link to="/mun">Parivartan MUN</Link></div>
+      <div className="society-footer-links"><Link to="/about">About</Link><Link to="/activities">Activities</Link><Link to="/gallery">Our work</Link><Link to="/events">Events</Link><Link to="/mun">Parivartan MUN</Link></div>
       {(contentProfile.contact?.email || contentProfile.contact?.phone || website || socialLinks.length > 0) && <div className="society-footer-contact">{contentProfile.contact?.email && <a href={`mailto:${contentProfile.contact.email}`}>{contentProfile.contact.email}</a>}{contentProfile.contact?.phone && <a href={`tel:${contentProfile.contact.phone}`}>{contentProfile.contact.phone}</a>}{website && <a href={website} target="_blank" rel="noreferrer">Website</a>}{socialLinks.map(([name, url]) => <a href={safeExternalHref(url)} key={name} target="_blank" rel="noreferrer">{name}</a>)}</div>}
     </footer>
   </div>
@@ -118,7 +118,7 @@ function upcomingEventDate(event) {
 function SocietyHome() {
   const { data, error, loading } = useResource('/society')
   const { data: eventsData } = useResource('/society/events')
-  const { profile, board, ocMembers, history, activities, initiatives } = data || emptySociety
+  const { profile, board, ocMembers, history, activities, gallery, initiatives } = data || emptySociety
   const featured = initiatives?.[0]
   const upcomingEvents = (eventsData || [])
     .filter(isUpcomingEvent)
@@ -140,7 +140,7 @@ function SocietyHome() {
               <h1>Meet the people behind<br /><span>Parivartan Society.</span></h1>
               <p className="society-home-intro">{profile.introduction || 'We bring students together through Model UN, events, and community projects.'}</p>
               <div className="society-home-actions">
-                <Link className="society-home-primary" to="/activities">Explore our work <ArrowRight size={17} /></Link>
+                <Link className="society-home-primary" to="/gallery">Explore our work <ArrowRight size={17} /></Link>
                 <Link className="society-home-secondary" to="/about">Our story <ArrowUpRight size={16} /></Link>
               </div>
               <div className="society-home-highlights">
@@ -161,7 +161,7 @@ function SocietyHome() {
                 <span>Model UN, workshops, and community projects.</span>
                 <span className="society-home-card-link">See whatâ€™s coming <ArrowRight size={14} /></span>
               </Link>
-              <Link className={`society-home-purpose-card${profile.homePhoto3 ? ' has-photo' : ''}`} to="/activities">
+              <Link className={`society-home-purpose-card${profile.homePhoto3 ? ' has-photo' : ''}`} to="/gallery">
                 {profile.homePhoto3 && <img className="society-home-card-photo" src={profile.homePhoto3} alt="" />}
                 {!profile.homePhoto3 && <span className="society-purpose-icon"><CalendarDays size={20} /></span>}<strong>Our projects</strong><span>See the work students are building together.</span>
               </Link>
@@ -182,8 +182,13 @@ function SocietyHome() {
           </div>}
         </section>}
 
+        {gallery?.length > 0 && <section className="society-section society-home-gallery">
+          <SectionTitle eyebrow="Our gallery" title="Moments from our community" description="A look at the people, events, and projects that bring Parivartan Society together." href="/gallery" linkLabel="View the gallery" />
+          <GalleryGrid items={gallery.slice(0, 6)} />
+        </section>}
+
         {activities?.length > 0 && <section className="society-section">
-          <SectionTitle eyebrow="Our work" title="What we do" description="Activities, workshops, and events from Parivartan Society." href="/activities" linkLabel="All activities" />
+          <SectionTitle eyebrow="Activities" title="What we do" description="Activities, workshops, and events from Parivartan Society." href="/activities" linkLabel="All activities" />
           <div className="society-card-grid">{activities.slice(0, 3).map((activity) => <article className="society-card" key={activity._id}>
             <Link to={`/activities/${activity.slug}`} className="society-card-image">{activity.coverImage && <img src={activity.coverImage} alt="" loading="lazy" />}</Link>
             <p className="society-eyebrow">{activity.category || 'Activity'}</p><h3><Link to={`/activities/${activity.slug}`}>{activity.title}</Link></h3><p>{activity.excerpt}</p>
@@ -289,7 +294,7 @@ function LeadershipSection({ board = [], ocMembers = [] }) {
   if (!hasTeamMembers) return null
   return <>
     {hasTeamMembers && <section className="leadership-section">
-      <div className="leadership-section-heading"><p className="society-eyebrow">Our people</p><h2>The People Behind Parivartan</h2><p>Meet the people, visionaries, and dedicated individuals working together to make every initiative possible.</p></div>
+      <div className="leadership-section-heading"><p className="society-eyebrow">Our people</p><h2>The People Behind Parivartan</h2><p>Meet the people, visionaries, and dedicated individuals working together to make every initiative possible.</p><Link className="society-text-link" to="/team">Meet the full team <ArrowRight size={16} /></Link></div>
       {board.length > 0 && <div className="leadership-group">
         <h3>Board of Directors</h3>
         <div className="leadership-card-grid">{board.map((member, index) => <TeamMemberCard member={member} group="Board of Directors" key={member._id} index={index} />)}</div>

@@ -1,5 +1,6 @@
 import Delegate from '../models/delegate.js';
 import Conference from '../models/Conference.js';
+import { getPagination, pageResult } from '../utils/pagination.js';
 
 export const getDelegates = async (req, res) => {
   try {
@@ -7,6 +8,7 @@ export const getDelegates = async (req, res) => {
     let query = { conferenceId: req.conference._id };
 
     if (search) {
+      if (typeof search !== 'string' || search.length > 100) return res.status(400).json({ message: 'Search must be 100 characters or fewer' });
       const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
         { name: { $regex: escapedSearch, $options: 'i' } },
@@ -20,8 +22,12 @@ export const getDelegates = async (req, res) => {
     if (country) query.country = country;
     if (school) query.school = school;
 
-    const delegates = await Delegate.find(query).sort({ createdAt: -1 });
-    res.json(delegates);
+    const pagination = getPagination(req.query);
+    const [delegates, total] = await Promise.all([
+      Delegate.find(query).sort({ createdAt: -1, _id: -1 }).skip(pagination.skip).limit(pagination.limit),
+      Delegate.countDocuments(query),
+    ]);
+    res.json(pageResult(delegates, total, pagination));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

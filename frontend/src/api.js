@@ -25,7 +25,8 @@ export async function api(path, options = {}) {
   let response
   try {
     response = await fetch(`${API_URL}${requestPath}`, { ...options, headers })
-  } catch {
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error
     throw new Error(`Can't reach the website API at ${API_URL}. Start the backend and check its database connection, then try again.`)
   }
   const data = await response.json().catch(() => ({}))

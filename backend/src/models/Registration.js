@@ -24,7 +24,11 @@ const registrationSchema = new mongoose.Schema(
     paymentProofPublicId: { type: String },
     paymentProofData: { type: Buffer, select: false },
     paymentProofContentType: { type: String },
-    paymentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment' }
+    paymentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment' },
+    recoveryCodeHash: { type: String, select: false },
+    recoveryExpiresAt: { type: Date, select: false },
+    recoveryRequestedAt: { type: Date, select: false },
+    recoveryAttempts: { type: Number, default: 0, select: false }
   },
   { timestamps: true }
 );

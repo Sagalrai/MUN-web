@@ -195,6 +195,7 @@
 .society-gallery-grid figcaption { display: grid; gap: 3px; padding: 12px; color: var(--society-muted); font-size: 11px; }
 .society-gallery-grid figcaption strong { color: var(--society-ink); }
 .society-gallery-grid time { font-size: 10px; }
+.society-home-gallery { padding-top: 30px; }
 .society-footer { display: flex; align-items: flex-start; justify-content: space-between; gap: 28px; padding: 45px clamp(24px, 7vw, 104px); border-top: 1px solid #ded8ce; background: #f2eee6; }
 .society-footer > div:first-child { max-width: 300px; }
 .society-footer > div:first-child strong { font-family: 'Playfair Display', Georgia, serif; font-size: 17px; }

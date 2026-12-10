@@ -17,6 +17,12 @@ const paymentSchema = new mongoose.Schema(
       default: 'pending'
     },
     gateway: { type: String, required: true }, // e.g., 'esewa', 'manual'
+    attempts: [{
+      transactionId: { type: String, required: true },
+      amount: { type: Number, required: true },
+      status: { type: String, required: true },
+      resolvedAt: { type: Date, required: true },
+    }],
     createdAt: { type: Date, default: Date.now }
   },
   { timestamps: true }

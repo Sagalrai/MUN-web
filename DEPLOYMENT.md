@@ -33,6 +33,8 @@ PORT=5000
 MONGODB_URI=mongodb+srv://...
 FRONTEND_URL=https://your-frontend-domain.example
 JWT_SECRET=use-a-long-random-secret
+RESEND_API_KEY=re_...
+EMAIL_FROM=QRMUN <registrations@your-verified-domain.example>
 SEED_ADMIN_EMAIL=admin@example.com
 SEED_ADMIN_PASSWORD=use-a-strong-admin-password
 ADMIN_NAME=QRMUN Administrator
@@ -49,6 +51,8 @@ ESEWA_VERIFY_URL=https://rc.esewa.com.np/api/epay/transaction/status/
 `REGISTRATION_FEE` is no longer used: fees are configured per conference and snapshotted on each registration. Existing records receive the initial 2026 fee during migration.
 
 Set `FRONTEND_URL` to the exact deployed frontend origin. Multiple origins can be comma-separated. Admin credentials are backend-only settings; never put them in Vercel `VITE_*` variables.
+
+Pending registration recovery emails use the Resend API. Verify the sender domain with Resend and configure `RESEND_API_KEY` and `EMAIL_FROM` in the backend environment. Recovery uses a six-digit code that expires after 10 minutes, can be attempted at most five times, and can be requested once per minute for a registration. Without these settings, recovery requests return a service-unavailable error; new registrations continue to work.
 
 To create or update only the admin account, run `npm run admin:upsert` in the backend shell. Alternatively, set `ADMIN_BOOTSTRAP_ON_START=true`; the server will synchronize the configured account before accepting requests. **This reapplies the configured password on every backend restart.** After one successful startup, set the flag back to `false` unless repeated synchronization is specifically wanted. Missing credentials cause startup failure when this flag is enabled.
 

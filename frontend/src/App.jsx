@@ -181,25 +181,106 @@ function Stat({ label, value, note, icon: Icon, accent }) { return <div classNam
 function SurfaceHeading({ eyebrow, title }) { return <div className="surface-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div></div> }
 
 function MemberPage({ type, notify }) {
-  const isDelegate = type === 'delegate'; const endpoint = isDelegate ? '/delegates' : '/volunteers'; const [rows, setRows] = useState([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [query, setQuery] = useState({ search: '', committee: '', country: '', school: '', role: '' }); const [modal, setModal] = useState(null); const [detail, setDetail] = useState(null); const [qr, setQr] = useState(null)
+  const isDelegate = type === 'delegate'
+  const endpoint = isDelegate ? '/delegates' : '/volunteers'
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [query, setQuery] = useState({ search: '', committee: '', country: '', school: '', role: '' })
+  const [page, setPage] = useState(1)
+  const [pagination, setPagination] = useState({ total: 0, pages: 0, page: 1, limit: 50 })
+  const [modal, setModal] = useState(null)
+  const [detail, setDetail] = useState(null)
+  const [qr, setQr] = useState(null)
+
   const load = useCallback((signal) => {
     setLoading(true);
     setError('');
     const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value));
-    api(`${endpoint}?${params}`, { signal }).then(setRows).catch((e) => { if (e.name !== 'AbortError') setError(e.message) }).finally(() => { if (!signal?.aborted) setLoading(false) });
-  }, [endpoint, query]);
-  useEffect(() => { const controller = new AbortController(); const timer = window.setTimeout(() => load(controller.signal), 0); return () => { window.clearTimeout(timer); controller.abort() } }, [load])
-  const remove = async (row) => { if (!window.confirm(`Delete ${row.name}? This cannot be undone.`)) return; try { await api(`${endpoint}/${isDelegate ? row.delegateId : row.volunteerId}`, { method: 'DELETE' }); notify('Record deleted'); load() } catch (e) { setError(e.message) } }
-  const save = async (form) => { try { const path = modal.record ? `${endpoint}/${isDelegate ? modal.record.delegateId : modal.record.volunteerId}` : endpoint; const body = form.photo instanceof File ? new FormData() : JSON.stringify(form); if (body instanceof FormData) { Object.entries(form).forEach(([key, value]) => { if (value !== '') body.append(key, value) }) } await api(path, { method: modal.record ? 'PUT' : 'POST', body }); setModal(null); notify(modal.record ? 'Record updated' : 'Record added'); load() } catch (e) { setError(e.message) } }
+    params.set('page', String(page));
+    params.set('limit', '50');
+    api(`${endpoint}?${params}`, { signal }).then((result) => {
+      const pageData = Array.isArray(result) ? { items: result, total: result.length, page: 1, limit: result.length || 50, pages: 1 } : result;
+      setRows(pageData.items);
+      setPagination(pageData);
+      if (pageData.pages > 0 && page > pageData.pages) setPage(pageData.pages);
+    }).catch((e) => { if (e.name !== 'AbortError') setError(e.message) }).finally(() => { if (!signal?.aborted) setLoading(false) });
+  }, [endpoint, page, query]);
+  useEffect(() => {
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => load(controller.signal), 0)
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [load])
+
+  const updateQuery = (key, value) => {
+    setPage(1)
+    setQuery((current) => ({ ...current, [key]: value }))
+  }
+  const remove = async (row) => {
+    if (!window.confirm(`Delete ${row.name}? This cannot be undone.`)) return
+    try {
+      await api(`${endpoint}/${isDelegate ? row.delegateId : row.volunteerId}`, { method: 'DELETE' })
+      notify('Record deleted')
+      load()
+    } catch (e) { setError(e.message) }
+  }
+  const save = async (form) => {
+    try {
+      const path = modal.record ? `${endpoint}/${isDelegate ? modal.record.delegateId : modal.record.volunteerId}` : endpoint
+      const body = form.photo instanceof File ? new FormData() : JSON.stringify(form)
+      if (body instanceof FormData) Object.entries(form).forEach(([key, value]) => { if (value !== '') body.append(key, value) })
+      await api(path, { method: modal.record ? 'PUT' : 'POST', body })
+      setModal(null)
+      notify(modal.record ? 'Record updated' : 'Record added')
+      load()
+    } catch (e) { setError(e.message) }
+  }
   const options = isDelegate ? [['committee', 'All committees'], ['country', 'All countries'], ['school', 'All schools']] : [['role', 'All roles']]
-    return <PageFrame><SectionHeading eyebrow={isDelegate ? 'Participant registry' : 'Conference team'} title={isDelegate ? 'Delegates' : 'OC'} description={isDelegate ? 'Every voice in the room, accounted for.' : 'The people making the room come alive.'} action={<Button onClick={() => setModal({ type, record: null })}><Plus size={17} />Add {isDelegate ? 'delegate' : 'member'}</Button>} /><ErrorMessage message={error} /><div className="table-toolbar"><div className="table-search"><Search size={17} /><input value={query.search} onChange={(e) => setQuery({ ...query, search: e.target.value })} placeholder="Search by name, school or ID" /></div>{options.map(([key, label]) => <select key={key} value={query[key]} onChange={(e) => setQuery({ ...query, [key]: e.target.value })}><option value="">{label}</option>{(key === 'role' ? ROLES : [...new Set(rows.map((row) => row[key]))]).map((value) => <option key={value} value={value}>{value}</option>)}</select>)}</div><section className="table-surface"><div className="table-meta"><span>Showing <strong>{rows.length}</strong> records</span><span className="table-note">Live database</span></div>{loading ? <Loading /> : rows.length === 0 ? <EmptyState text={Object.values(query).some(Boolean) ? `No ${isDelegate ? 'delegates' : 'OC members'} found for your search.` : isDelegate ? 'No delegates registered yet.' : 'No OC members added yet.'} /> : <div className="table-wrap"><table><thead><tr><th>{isDelegate ? 'Delegate' : 'Member'}</th>{isDelegate ? <><th>Country</th><th>Committee</th><th>School</th></> : <><th>Roles</th><th>School</th></>}<th /><th /></tr></thead><tbody>{rows.map((row) => <tr key={row._id}><td><div className="person-cell"><MemberPhoto row={row} /><div><strong>{row.name}</strong><small>{row.delegateId || row.volunteerId}</small></div></div></td>{isDelegate ? <><td>{row.country}</td><td><span className="committee-tag">{row.committee}</span></td><td>{row.school}</td></> : <><td><span className="committee-tag">{row.role}</span></td><td>{row.school}</td></>}<td /> <td><div className="row-actions"><button className="row-action" title="View details" onClick={() => setDetail(row)}><ArrowUpRight size={16} /></button><button className="row-action" title="Edit" onClick={() => setModal({ type, record: row })}><Pencil size={15} /></button>{isDelegate && <button className="row-action" title="View QR" onClick={() => setQr(row)}><span className="qr-mini">QR</span></button>}<button className="row-action danger" title="Delete" onClick={() => remove(row)}><Trash2 size={15} /></button></div></td></tr>)}</tbody></table></div>}</section>{modal && <MemberModal type={type} record={modal.record} onClose={() => setModal(null)} onSave={save} />}{detail && <DetailModal record={detail} type={type} onClose={() => setDetail(null)} onQr={() => setQr(detail)} />}{qr && <QrModal record={qr} onClose={() => setQr(null)} />}</PageFrame>
+
+  return <PageFrame>
+    <SectionHeading eyebrow={isDelegate ? 'Participant registry' : 'Conference team'} title={isDelegate ? 'Delegates' : 'OC'} description={isDelegate ? 'Every voice in the room, accounted for.' : 'The people making the room come alive.'} action={<Button onClick={() => setModal({ type, record: null })}><Plus size={17} />Add {isDelegate ? 'delegate' : 'member'}</Button>} />
+    <ErrorMessage message={error} />
+    <div className="table-toolbar">
+      <div className="table-search"><Search size={17} /><input value={query.search} onChange={(e) => updateQuery('search', e.target.value)} placeholder="Search by name, school or ID" /></div>
+      {options.map(([key, label]) => <div className="table-filter" key={key}>
+        <input aria-label={label} list={`${type}-${key}-options`} value={query[key]} onChange={(e) => updateQuery(key, e.target.value)} placeholder={label} />
+        <datalist id={`${type}-${key}-options`}>{(key === 'role' ? ROLES : [...new Set(rows.map((row) => row[key]))]).filter(Boolean).map((value) => <option key={value} value={value} />)}</datalist>
+      </div>)}
+    </div>
+    <section className="table-surface">
+      <div className="table-meta"><span>Showing <strong>{rows.length}</strong> of <strong>{pagination.total}</strong> records</span><span className="table-note">Live database</span></div>
+      {loading ? <Loading /> : rows.length === 0 ? <EmptyState text={Object.values(query).some(Boolean) ? `No ${isDelegate ? 'delegates' : 'OC members'} found for your search.` : isDelegate ? 'No delegates registered yet.' : 'No OC members added yet.'} /> : <div className="table-wrap"><table>
+        <thead><tr><th>{isDelegate ? 'Delegate' : 'Member'}</th>{isDelegate ? <><th>Country</th><th>Committee</th><th>School</th></> : <><th>Roles</th><th>School</th></>}<th /><th /></tr></thead>
+        <tbody>{rows.map((row) => <tr key={row._id}>
+          <td><div className="person-cell"><MemberPhoto row={row} /><div><strong>{row.name}</strong><small>{row.delegateId || row.volunteerId}</small></div></div></td>
+          {isDelegate ? <><td>{row.country}</td><td><span className="committee-tag">{row.committee}</span></td><td>{row.school}</td></> : <><td><span className="committee-tag">{row.role}</span></td><td>{row.school}</td>}
+          <td /><td><div className="row-actions">
+            <button className="row-action" title="View details" onClick={() => setDetail(row)}><ArrowUpRight size={16} /></button>
+            <button className="row-action" title="Edit" onClick={() => setModal({ type, record: row })}><Pencil size={15} /></button>
+            {isDelegate && <button className="row-action" title="View QR" onClick={() => setQr(row)}><span className="qr-mini">QR</span></button>}
+            <button className="row-action danger" title="Delete" onClick={() => remove(row)}><Trash2 size={15} /></button>
+          </div></td>
+        </tr>)}</tbody>
+      </table></div>}
+      {pagination.pages > 1 && <div className="pagination">
+        <span>Page {pagination.page} of {pagination.pages}</span>
+        <div>
+          <button type="button" disabled={pagination.page <= 1 || loading} onClick={() => setPage((current) => Math.max(1, current - 1))}>Previous</button>
+          <button type="button" disabled={pagination.page >= pagination.pages || loading} onClick={() => setPage((current) => Math.min(pagination.pages, current + 1))}>Next</button>
+        </div>
+      </div>}
+    </section>
+    {modal && <MemberModal type={type} record={modal.record} onClose={() => setModal(null)} onSave={save} />}
+    {detail && <DetailModal record={detail} type={type} onClose={() => setDetail(null)} onQr={() => setQr(detail)} />}
+    {qr && <QrModal record={qr} onClose={() => setQr(null)} />}
+  </PageFrame>
 }
 function MemberModal({ type, record, onClose, onSave }) { const isDelegate = type === 'delegate'; const fields = isDelegate ? delegateFields : volunteerFields; const [form, setForm] = useState(record ? Object.fromEntries(fields.map(([key]) => [key, key === 'password' ? '' : record[key] || ''])) : blankForm(type)); const [error, setError] = useState(''); const submit = (e) => { e.preventDefault(); if (Object.entries(form).some(([key, value]) => key !== 'photo' && key !== 'password' && !value.trim())) return setError('Please complete every field.'); if (!/^\+977\d{10}$/.test(form.phone)) return setError('Phone number must contain exactly 10 digits after +977.'); onSave(Object.fromEntries(Object.entries(form).filter(([, value]) => value !== ''))) }; const update = (key, value) => setForm({ ...form, [key]: value }); const updatePhoto = async (file) => { if (!file) return; try { update('photo', await compressPhoto(file)); setError('') } catch (photoError) { setError(photoError.message) } }; return <Modal onClose={onClose}><p className="eyebrow">Registry record</p><h2>{record ? 'Edit' : 'Add'} {isDelegate ? 'delegate' : 'OC'}</h2><form onSubmit={submit} className="member-form">{fields.map(([key, label]) => <label key={key}>{label}{key === 'photo' ? <input type="file" accept="image/*" onChange={async (e) => { await updatePhoto(e.target.files[0]); e.target.value = '' }} /> : key === 'phone' ? <PhoneField value={form[key]} onChange={(value) => update(key, value)} /> : !isDelegate && key === 'role' ? <select required value={form[key]} onChange={(e) => update(key, e.target.value)}><option value="">Choose role</option>{ROLES.map((value) => <option key={value}>{value}</option>)}</select> : <input required={key !== 'password'} value={form[key]} onChange={(e) => update(key, e.target.value)} type={key === 'email' ? 'email' : key === 'password' ? 'password' : 'text'} />}</label>)}<ErrorMessage message={error} /><div className="modal-actions"><Button quiet type="button" onClick={onClose}>Cancel</Button><Button type="submit">Save member</Button></div></form></Modal> }
 function Modal({ children, onClose, className = '' }) { return <AnimatePresence><motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .22 }} onClick={onClose}><motion.div className={`modal ${className}`} initial={{ opacity: 0, y: 30, scale: .94 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 12, scale: .98 }} transition={{ type: 'spring', stiffness: 250, damping: 22 }} onClick={(e) => e.stopPropagation()}><div className="modal-head"><div>{children}</div><button className="icon-button" onClick={onClose} aria-label="Close"><X size={18} /></button></div></motion.div></motion.div></AnimatePresence> }
 function DetailModal({ record, type, onClose, onQr }) { const isDelegate = type === 'delegate'; return <Modal onClose={onClose}><MemberPhoto row={record} large /><p className="eyebrow">Verified record</p><h2>{record.name}</h2><p className="detail-id">{record.delegateId || record.volunteerId}</p><div className="detail-grid">{Object.entries(record).filter(([key]) => ['name', 'photo', '_id', '__v', 'createdAt', 'updatedAt'].indexOf(key) === -1).map(([key, value]) => <div key={key}><small>{key}</small><strong>{value}</strong></div>)}</div>{isDelegate && <Button onClick={onQr}>View QR</Button>}</Modal> }
 function QrModal({ record, onClose }) { const [src, setSrc] = useState(''); const delegateId = String(record.delegateId || '').trim(); const url = `${PUBLIC_APP_URL}/delegate/${encodeURIComponent(record.conferenceId)}/${encodeURIComponent(delegateId)}`; useEffect(() => { QRCode.toDataURL(url, { margin: 2, width: 280, color: { dark: '#25231f', light: '#fbfaf6' } }).then(setSrc) }, [url]); return <Modal onClose={onClose}><p className="eyebrow">Delegate verification</p><h2>{record.name}</h2><p className="detail-id">Scan to verify · {delegateId}</p>{src && <img className="qr-image" src={src} alt={`QR code for ${record.name}`} />}<a className="button button-primary qr-download" href={src} download={`${delegateId}.png`}><Download size={16} />Download QR</a></Modal> }
 
-function ImportPage({ notify }) { const [type, setType] = useState('delegates'); const [file, setFile] = useState(null); const [preview, setPreview] = useState(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(false); const previewFile = async () => { if (!file) return; setLoading(true); try { const form = new FormData(); form.append('type', type); form.append('file', file); setPreview(await api('/import/preview', { method: 'POST', body: form })) } catch (e) { setError(e.message) } finally { setLoading(false) } }; const confirm = async () => { setLoading(true); try { await api('/import/confirm', { method: 'POST', body: JSON.stringify({ type, rows: preview.rows.filter((row) => row.valid).map((row) => row.data) }) }); notify('Import completed'); setPreview(null); setFile(null) } catch (e) { setError(e.message) } finally { setLoading(false) } }; return <PageFrame><SectionHeading eyebrow="Data operations" title="Import data" description="Bring your registry in carefully, with a preview before anything is saved." /><ErrorMessage message={error} /><section className="surface import-surface"><div className="import-controls"><label>Record type<select value={type} onChange={(e) => { setType(e.target.value); setPreview(null) }}><option value="delegates">Delegates</option><option value="volunteers">OC / Volunteers</option></select></label><label className="file-input">CSV file<input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files[0])} /></label><Button onClick={previewFile} disabled={!file || loading}>{loading ? 'Checking...' : 'Preview file'}</Button></div><p className="import-help">Required columns: {type === 'delegates' ? 'name, email, phone, school, committee, country' : 'name, email, phone, school, department, position'}</p>{preview && <div className="preview"><div className="table-meta"><span><strong>{preview.valid}</strong> valid · <strong>{preview.invalid}</strong> invalid</span><span>{preview.total} rows found</span></div><div className="preview-rows">{preview.rows.map((row) => <div className={row.valid ? 'preview-row' : 'preview-row invalid'} key={row.row}><span>Row {row.row}</span><span>{row.data.name || 'Unnamed record'}</span><span>{row.valid ? 'Ready' : row.errors.join(', ')}</span></div>)}</div>{preview.valid > 0 && <Button onClick={confirm} disabled={loading}>Confirm import of {preview.valid} rows</Button>}</div>}</section></PageFrame> }
+function ImportPage({ notify }) { const [type, setType] = useState('delegates'); const [file, setFile] = useState(null); const [preview, setPreview] = useState(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(false); const previewFile = async () => { if (!file) return; setLoading(true); setError(''); try { const form = new FormData(); form.append('type', type); form.append('file', file); setPreview(await api('/import/preview', { method: 'POST', body: form })) } catch (e) { setError(e.message) } finally { setLoading(false) } }; const confirm = async () => { setLoading(true); setError(''); try { const result = await api('/import/confirm', { method: 'POST', body: JSON.stringify({ type, rows: preview.rows.filter((row) => row.valid).map((row) => row.data) }) }); notify(`Import completed: ${result.imported} records`); setPreview(null); setFile(null) } catch (e) { setError(e.message) } finally { setLoading(false) } }; return <PageFrame><SectionHeading eyebrow="Data operations" title="Import data" description="Bring your registry in carefully, with a preview before anything is saved." /><ErrorMessage message={error} /><section className="surface import-surface"><div className="import-controls"><label>Record type<select value={type} onChange={(e) => { setType(e.target.value); setPreview(null) }}><option value="delegates">Delegates</option><option value="volunteers">OC / Volunteers</option></select></label><label className="file-input">CSV file<input type="file" accept=".csv,text/csv" onChange={(e) => { setFile(e.target.files[0]); setPreview(null) }} /></label><Button onClick={previewFile} disabled={!file || loading}>{loading ? 'Checking...' : 'Preview file'}</Button></div><p className="import-help">Required columns: {type === 'delegates' ? 'name, email, phone, school, committee, country' : 'name, email, phone, school, role'}</p>{preview && <div className="preview"><div className="table-meta"><span><strong>{preview.valid}</strong> valid · <strong>{preview.invalid}</strong> invalid</span><span>{preview.total} rows found</span></div><div className="preview-rows">{preview.rows.map((row) => <div className={row.valid ? 'preview-row' : 'preview-row invalid'} key={row.row}><span>Row {row.row}</span><span>{row.data.name || 'Unnamed record'}</span><span>{row.valid ? 'Ready' : row.errors.join(', ')}</span></div>)}</div>{preview.valid > 0 && <Button onClick={confirm} disabled={loading}>Confirm import of {preview.valid} rows</Button>}</div>}</section></PageFrame> }
 
 function RegistrationPage() {
   const requestedConferenceId = new URLSearchParams(window.location.search).get('conferenceId') || ''
@@ -207,7 +288,21 @@ function RegistrationPage() {
   const [form, setForm] = useState({ name: '', email: '', phone: '', school: '', age: '', grade: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [recoveryCodeSent, setRecoveryCodeSent] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState('');
+  const [recoveryError, setRecoveryError] = useState('');
+  const [recoveryLoading, setRecoveryLoading] = useState(false);
+  const [recoveryCooldown, setRecoveryCooldown] = useState(0);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!recoveryCooldown) return undefined;
+    const timer = window.setTimeout(() => setRecoveryCooldown((remaining) => Math.max(remaining - 1, 0)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [recoveryCooldown]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -222,13 +317,64 @@ function RegistrationPage() {
       navigate(`/payment/${result.registration._id}`);
     } catch (e) {
       setError(e.message);
+      if (e.message.includes('already has a registration')) {
+        setRecoveryEmail(form.email);
+        setRecoveryOpen(true);
+      }
     } finally {
       setLoading(false);
     }
   };
 
+  const requestRecovery = async (event) => {
+    event.preventDefault();
+    setRecoveryLoading(true);
+    setRecoveryError('');
+    setRecoveryMessage('');
+    try {
+      const result = await api('/registration/recovery/request', {
+        method: 'POST',
+        body: JSON.stringify({ email: recoveryEmail, conferenceId: conference._id }),
+      });
+      setRecoveryCodeSent(true);
+      setRecoveryCooldown(60);
+      setRecoveryMessage(result.message);
+    } catch (recoveryRequestError) {
+      setRecoveryError(recoveryRequestError.message);
+    } finally {
+      setRecoveryLoading(false);
+    }
+  };
+
+  const verifyRecovery = async (event) => {
+    event.preventDefault();
+    setRecoveryLoading(true);
+    setRecoveryError('');
+    try {
+      const result = await api('/registration/recovery/verify', {
+        method: 'POST',
+        body: JSON.stringify({ email: recoveryEmail, code: recoveryCode, conferenceId: conference._id }),
+      });
+      localStorage.setItem('qrmun_registration_token', result.accessToken);
+      navigate(`/payment/${result.registration._id}`);
+    } catch (recoveryVerifyError) {
+      setRecoveryError(recoveryVerifyError.message);
+    } finally {
+      setRecoveryLoading(false);
+    }
+  };
+
   if (!conference && !conferenceError) return <Loading />
-  return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest logo={conference?.logo} /><strong>{conference?.name || 'Conference registration'}</strong></div><p className="eyebrow">Registration</p><h1>{acceptsRegistration(conference) ? 'Join the conference.' : 'Registration is closed.'}</h1>{acceptsRegistration(conference) ? <><p>{conference.description}</p><p><strong>Fee:</strong> Rs. {Number(conference.registrationFee).toLocaleString()}{conference.registrationDeadline && <> · <strong>Deadline:</strong> {new Date(conference.registrationDeadline).toLocaleDateString()}</>}</p><form onSubmit={submit}><label>Full Name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} type="text" /></label><label>Email<input required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} type="email" /></label><label>Phone<PhoneField value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} /></label><label>School<input required value={form.school} onChange={(e) => setForm({ ...form, school: e.target.value })} type="text" /></label><div className="form-row"><label>Age<input required value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} type="number" /></label><label>Grade<input required value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} type="text" /></label></div><ErrorMessage message={error || conferenceError} /><Button type="submit" disabled={loading}>{loading ? 'Registering...' : 'Continue to Payment'}</Button></form></> : <><p>{conferenceError || 'Please contact the conference team for information about the next registration period.'}</p><a className="button button-quiet" href="/">Back to conference</a></>}</div><Signature /></main> }
+  return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest logo={conference?.logo} /><strong>{conference?.name || 'Conference registration'}</strong></div><p className="eyebrow">Registration</p><h1>{acceptsRegistration(conference) ? 'Join the conference.' : 'Registration is closed.'}</h1>{acceptsRegistration(conference) ? <><p>{conference.description}</p><p><strong>Fee:</strong> Rs. {Number(conference.registrationFee).toLocaleString()}{conference.registrationDeadline && <> · <strong>Deadline:</strong> {new Date(conference.registrationDeadline).toLocaleDateString()}</>}</p><form onSubmit={submit}><label>Full Name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} type="text" /></label><label>Email<input required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} type="email" /></label><label>Phone<PhoneField value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} /></label><label>School<input required value={form.school} onChange={(e) => setForm({ ...form, school: e.target.value })} type="text" /></label><div className="form-row"><label>Age<input required value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} type="number" /></label><label>Grade<input required value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} type="text" /></label></div><ErrorMessage message={error || conferenceError} /><Button type="submit" disabled={loading}>{loading ? 'Registering...' : 'Continue to Payment'}</Button></form></> : <><p>{conferenceError || 'Please contact the conference team for information about the next registration period.'}</p><a className="button button-quiet" href="/">Back to conference</a></>}
+    <section className="registration-recovery">
+      {!recoveryOpen
+        ? <button className="button button-quiet" type="button" onClick={() => { setRecoveryEmail(form.email); setRecoveryOpen(true); setRecoveryError(''); setRecoveryMessage('') }}>Already started registration? Recover access</button>
+        : <><h2>Recover a pending registration</h2><p>We’ll email a one-time code if this address has a pending registration.</p>{recoveryCodeSent
+          ? <form onSubmit={verifyRecovery}><label>Email<input required type="email" autoComplete="email" value={recoveryEmail} onChange={(event) => setRecoveryEmail(event.target.value)} /></label><label>Six-digit code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={recoveryCode} onChange={(event) => setRecoveryCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label><ErrorMessage message={recoveryError} /><p role="status">{recoveryMessage}</p><Button type="submit" disabled={recoveryLoading || recoveryCode.length !== 6}>{recoveryLoading ? 'Verifying...' : 'Verify code and continue'}</Button><Button quiet type="button" disabled={recoveryLoading || recoveryCooldown > 0} onClick={() => { setRecoveryCodeSent(false); setRecoveryCode(''); setRecoveryError('') }}>{recoveryCooldown ? `Request another code in ${recoveryCooldown}s` : 'Request another code'}</Button></form>
+          : <form onSubmit={requestRecovery}><label>Email<input required type="email" autoComplete="email" value={recoveryEmail} onChange={(event) => setRecoveryEmail(event.target.value)} /></label><ErrorMessage message={recoveryError} /><Button type="submit" disabled={recoveryLoading}>{recoveryLoading ? 'Sending...' : 'Email recovery code'}</Button></form>}
+        </>}
+    </section>
+  </div><Signature /></main> }
 
 function PaymentPage() {
   const id = window.location.pathname.split('/').filter(Boolean).at(-1);
