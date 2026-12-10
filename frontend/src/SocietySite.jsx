@@ -215,7 +215,7 @@ function SocietyHome() {
             <UpcomingEventCard event={upcomingEvents[0]} fallbackImage={profile.homePhoto1 || profile.heroImage} />
           </div>
           {upcomingEvents.length > 1 && <div className="society-upcoming-more">
-            {upcomingEvents.slice(1).map((event) => <UpcomingEventCard event={event} fallbackImage={profile.homePhoto2 || profile.heroImage} compact key={event._id} />)}
+            {upcomingEvents.slice(1).map((event) => <UpcomingEventCard event={event} fallbackImage={profile.homePhoto2 || profile.heroImage} key={event._id} />)}
           </div>}
         </section>}
 

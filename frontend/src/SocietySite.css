@@ -104,7 +104,7 @@
 .society-upcoming-facts svg { flex: 0 0 auto; color: #f45b16; }
 .society-upcoming-action { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; gap: 9px; margin-top: auto; padding: 0 15px; border-radius: 8px; color: #fff !important; background: #f45b16; box-shadow: 0 5px 13px rgba(244, 91, 22, .18); font-size: 11px; font-weight: 700; text-decoration: none; transition: background .2s ease, transform .2s ease; }
 .society-upcoming-action:hover { transform: translateY(-1px); background: #dc4a0b; }
-.society-upcoming-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.society-upcoming-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px; }
 .society-upcoming-card.is-compact { min-height: 154px; grid-template-columns: 128px minmax(0, 1fr); border-radius: 12px; box-shadow: 0 7px 20px rgba(19, 34, 54, .055); }
 .society-upcoming-card.is-compact .society-upcoming-image { min-height: 154px; }
 .society-upcoming-card.is-compact .society-upcoming-image-placeholder { min-height: 154px; }
