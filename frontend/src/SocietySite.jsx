@@ -56,9 +56,13 @@ function SiteFrame({ profile = emptySociety.profile, children }) {
     </header>
     {children}
     <footer className="society-footer">
-      <div><strong>{contentProfile.name || 'Parivartan Society'}</strong></div>
-      <div className="society-footer-links"><Link to="/about">About</Link><Link to="/activities">Activities</Link><Link to="/gallery">Our work</Link><Link to="/events">Events</Link><Link to="/mun">Parivartan MUN</Link></div>
-      {(contentProfile.contact?.email || contentProfile.contact?.phone || website || socialLinks.length > 0) && <div className="society-footer-contact">{contentProfile.contact?.email && <a href={`mailto:${contentProfile.contact.email}`}>{contentProfile.contact.email}</a>}{contentProfile.contact?.phone && <a href={`tel:${contentProfile.contact.phone}`}>{contentProfile.contact.phone}</a>}{website && <a href={website} target="_blank" rel="noreferrer">Website</a>}{socialLinks.map(([name, url]) => <a href={safeExternalHref(url)} key={name} target="_blank" rel="noreferrer">{name}</a>)}</div>}
+      <div className="society-footer-main">
+        <div className="society-footer-brand"><span className="society-footer-mark">P</span><div><strong>{contentProfile.name || 'Parivartan Society'}</strong><span>Ideas, people, and work that move us forward.</span></div></div>
+        <p className="society-footer-note">A student-led community making room for thoughtful conversations, meaningful projects, and the next generation of changemakers.</p>
+      </div>
+      <div className="society-footer-column"><p className="society-footer-label">Explore</p><div className="society-footer-links"><Link to="/about">Our story</Link><Link to="/gallery">Our work</Link><Link to="/events">Events</Link><Link to="/mun">Parivartan MUN</Link></div></div>
+      <div className="society-footer-column society-footer-contact"><p className="society-footer-label">Say hello</p>{contentProfile.contact?.email ? <a className="society-footer-email" href={`mailto:${contentProfile.contact.email}`}>{contentProfile.contact.email}<ArrowUpRight size={15} /></a> : <span className="society-footer-muted">We’d love to hear from you.</span>}{contentProfile.contact?.phone && <a href={`tel:${contentProfile.contact.phone}`}>{contentProfile.contact.phone}</a>}{website && <a href={website} target="_blank" rel="noreferrer">Website <ArrowUpRight size={14} /></a>}{socialLinks.map(([name, url]) => <a href={safeExternalHref(url)} key={name} target="_blank" rel="noreferrer">{name} <ArrowUpRight size={14} /></a>)}</div>
+      <div className="society-footer-bottom"><span>© {new Date().getFullYear()} {contentProfile.shortName || contentProfile.name || 'Parivartan Society'}</span><span>Built by students, for the community.</span></div>
     </footer>
   </div>
 }
@@ -185,14 +189,6 @@ function SocietyHome() {
         {gallery?.length > 0 && <section className="society-section society-home-gallery">
           <SectionTitle eyebrow="Our gallery" title="Moments from our community" description="A look at the people, events, and projects that bring Parivartan Society together." href="/gallery" linkLabel="View the gallery" />
           <GalleryGrid items={gallery.slice(0, 6)} />
-        </section>}
-
-        {activities?.length > 0 && <section className="society-section">
-          <SectionTitle eyebrow="Activities" title="What we do" description="Activities, workshops, and events from Parivartan Society." href="/activities" linkLabel="All activities" />
-          <div className="society-card-grid">{activities.slice(0, 3).map((activity) => <article className="society-card" key={activity._id}>
-            <Link to={`/activities/${activity.slug}`} className="society-card-image">{activity.coverImage && <img src={activity.coverImage} alt="" loading="lazy" />}</Link>
-            <p className="society-eyebrow">{activity.category || 'Activity'}</p><h3><Link to={`/activities/${activity.slug}`}>{activity.title}</Link></h3><p>{activity.excerpt}</p>
-          </article>)}</div>
         </section>}
 
         {history?.length > 0 && <section className="society-history-strip">
