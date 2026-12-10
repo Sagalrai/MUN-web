@@ -4,7 +4,6 @@ import { Archive, ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, Chevro
 import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { API_URL, api } from './api'
-import RegistrationRecovery from './RegistrationRecovery'
 import { compressPhoto } from './image'
 import SocietySite from './SocietySite'
 import SocietyManagementPage from './SocietyManagementPage'
@@ -287,7 +286,6 @@ function RegistrationPage() {
   const [form, setForm] = useState({ name: '', email: '', phone: '', school: '', age: '', grade: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [recoveryOpen, setRecoveryOpen] = useState(false);
   const navigate = useNavigate();
 
   const submit = async (e) => {
@@ -303,7 +301,6 @@ function RegistrationPage() {
       navigate(`/payment/${result.registration._id}`);
     } catch (e) {
       setError(e.message);
-      if (e.message.includes('already has a registration')) setRecoveryOpen(true);
     } finally {
       setLoading(false);
     }
@@ -311,7 +308,6 @@ function RegistrationPage() {
 
   if (!conference && !conferenceError) return <Loading />
   return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest logo={conference?.logo} /><strong>{conference?.name || 'Conference registration'}</strong></div><p className="eyebrow">Registration</p><h1>{acceptsRegistration(conference) ? 'Join the conference.' : 'Registration is closed.'}</h1>{acceptsRegistration(conference) ? <><p>{conference.description}</p><p><strong>Fee:</strong> Rs. {Number(conference.registrationFee).toLocaleString()}{conference.registrationDeadline && <> · <strong>Deadline:</strong> {new Date(conference.registrationDeadline).toLocaleDateString()}</>}</p><form onSubmit={submit}><label>Full Name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} type="text" /></label><label>Email<input required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} type="email" /></label><label>Phone<PhoneField value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} /></label><label>School<input required value={form.school} onChange={(e) => setForm({ ...form, school: e.target.value })} type="text" /></label><div className="form-row"><label>Age<input required value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} type="number" /></label><label>Grade<input required value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} type="text" /></label></div><ErrorMessage message={error || conferenceError} /><Button type="submit" disabled={loading}>{loading ? 'Registering...' : 'Continue to Payment'}</Button></form></> : <><p>{conferenceError || 'Please contact the conference team for information about the next registration period.'}</p><a className="button button-quiet" href="/">Back to conference</a></>}
-    {conference && <RegistrationRecovery key={recoveryOpen ? 'recovery-open' : 'recovery-closed'} conferenceId={conference._id} initialEmail={form.email} initialOpen={recoveryOpen} onRecovered={(result) => { localStorage.setItem('qrmun_registration_token', result.accessToken); navigate(`/payment/${result.registration._id}`) }} />}
   </div><Signature /></main> }
 
 function PaymentPage() {

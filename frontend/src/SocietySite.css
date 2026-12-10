@@ -199,7 +199,7 @@
 .society-footer { position: relative; display: grid; grid-template-columns: minmax(260px, 1.35fr) minmax(130px, .55fr) minmax(220px, .9fr); gap: 55px 8vw; padding: 72px clamp(24px, 10vw, 150px) 24px; border-top: 1px solid #ded8ce; background: #f2eee6; }
 .society-footer-main { max-width: 390px; }
 .society-footer-brand { display: flex; align-items: center; gap: 13px; }
-.society-footer-mark { display: grid; width: 48px; height: 48px; place-items: center; border: 1px solid #d7c9b9; border-radius: 50%; color: var(--society-accent); font-family: 'Playfair Display', Georgia, serif; font-size: 23px; }
+.society-footer-brand img { width: 48px; height: 48px; flex: 0 0 auto; object-fit: contain; }
 .society-footer-brand strong, .society-footer-brand span { display: block; }
 .society-footer-brand strong { font-family: 'Playfair Display', Georgia, serif; font-size: 20px; font-weight: 500; }
 .society-footer-brand div > span { margin-top: 4px; color: var(--society-muted); font-size: 10px; }

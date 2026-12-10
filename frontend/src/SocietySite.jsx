@@ -57,7 +57,7 @@ function SiteFrame({ profile = emptySociety.profile, children }) {
     {children}
     <footer className="society-footer">
       <div className="society-footer-main">
-        <div className="society-footer-brand"><span className="society-footer-mark">P</span><div><strong>{contentProfile.name || 'Parivartan Society'}</strong><span>Ideas, people, and work that move us forward.</span></div></div>
+        <div className="society-footer-brand">{contentProfile.logo && <img src={contentProfile.logo} alt="" />}<div><strong>{contentProfile.name || 'Parivartan Society'}</strong><span>Ideas, people, and work that move us forward.</span></div></div>
         <p className="society-footer-note">A student-led community making room for thoughtful conversations, meaningful projects, and the next generation of changemakers.</p>
       </div>
       <div className="society-footer-column"><p className="society-footer-label">Explore</p><div className="society-footer-links"><Link to="/about">Our story</Link><Link to="/gallery">Our work</Link><Link to="/events">Events</Link><Link to="/mun">Parivartan MUN</Link></div></div>
