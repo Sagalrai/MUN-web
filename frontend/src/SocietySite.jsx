@@ -411,7 +411,8 @@ function EventDetail() {
   const mode = event?.registrationType || (event?.registrationFee > 0 ? 'paid' : 'free_entry')
   const registrationEnabled = event?.registrationAvailability === 'open'
     && event?.status === 'published' && !beforeOpen && !afterClose && !freeEntry
-  const canRegister = registrationEnabled && (mode === 'free_registration' || Boolean(event?.registrationUrl))
+  const canRegister = registrationEnabled
+    && (mode === 'free_registration' || (mode === 'paid' && Boolean(event?.registrationUrl)))
   const [registration, setRegistration] = useState({ name: '', email: '', phone: '' })
   const [registering, setRegistering] = useState(false)
   const [registrationMessage, setRegistrationMessage] = useState('')
@@ -432,35 +433,71 @@ function EventDetail() {
       setRegistering(false)
     }
   }
-  const registrationStatus = freeEntry ? 'No registration required'
-    : beforeOpen ? `Opens ${formatDateTime(event?.registrationOpensAt)}`
-      : afterClose || event?.registrationAvailability === 'closed' ? 'Registration closed'
-        : registrationEnabled ? 'Registration open' : 'Registration unavailable'
+  const registrationStatus = freeEntry ? 'FREE ENTRY'
+    : beforeOpen ? `REGISTRATION OPENS ${formatDateTime(event?.registrationOpensAt)}`
+      : afterClose || event?.registrationAvailability === 'closed' || event?.status !== 'published' ? 'REGISTRATION CLOSED'
+        : registrationEnabled ? 'REGISTRATION OPEN' : 'REGISTRATION UNAVAILABLE'
   const dateText = event?.startsAt ? `${formatDate(event.startsAt)}${event.endsAt && formatDate(event.endsAt) !== formatDate(event.startsAt) ? ` – ${formatDate(event.endsAt)}` : ''}` : 'Date to be announced'
   const timeText = event?.startsAt ? `${new Date(event.startsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}${event.endsAt ? ` – ${new Date(event.endsAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}` : 'Time to be announced'
+  const descriptionLines = (event?.description || '').split('\n').map((line) => line.trim()).filter(Boolean)
+  const tagline = event?.tagline || descriptionLines[0] || ''
+  const aboutText = descriptionLines.length > 1 ? descriptionLines.slice(1).join('\n') : event?.description
+  const eventCategory = event?.category?.replaceAll('-', ' ') || 'Event'
+  const entryFee = mode === 'free_entry' ? 'FREE ENTRY'
+    : mode === 'free_registration' ? 'FREE REGISTRATION'
+      : Number.isFinite(Number(event?.registrationFee)) && event?.registrationFee !== '' && event?.registrationFee != null
+        ? `NPR ${Number(event.registrationFee).toLocaleString()}` : null
   return <SiteFrame profile={society.profile}><ContentState loading={loading} error={error}>{event && <main className="society-interior event-detail-page">
     <Link className="event-back-link" to="/events"><ArrowRight size={15} /> All events</Link>
     <div className="event-detail-layout">
       <article className="event-detail-content">
-        <header className="event-detail-heading"><p className="society-eyebrow">{event.category.replaceAll('-', ' ')}{event.edition && ` · ${event.edition}`}{event.year ? ` · ${event.year}` : ''}</p><h1>{event.name}</h1>{event.description && <p className="event-detail-intro">{event.description.split('\n')[0]}</p>}</header>
-        {event.description && <section className="event-content-section"><p className="society-eyebrow">Event details</p><h2>About this event</h2><div className="event-description">{event.description}</div></section>}
-        {event.highlights?.length > 0 && <section className="event-content-section"><p className="society-eyebrow">The experience</p><h2>Event highlights</h2><ul className="event-highlight-list">{event.highlights.map((highlight, index) => <li key={`${index}-${highlight}`}>{highlight}</li>)}</ul></section>}
-        {event.activities && <section className="event-content-section"><p className="society-eyebrow">On the day</p><h2>Activities and program</h2><div className="event-description">{event.activities}</div></section>}
-        {event.gallery?.length > 0 && <section className="event-content-section"><p className="society-eyebrow">Moments from the event</p><h2>Event gallery</h2><div className="event-detail-gallery">{event.gallery.map((item, index) => <figure key={item._id || item.url}><img src={item.url} alt={item.caption || `${event.name} photo ${index + 1}`} loading="lazy" />{item.caption && <figcaption>{item.caption}</figcaption>}</figure>)}</div></section>}
-        {(event.contact?.email || event.contact?.phone) && <section className="event-content-section event-contact-panel"><p className="society-eyebrow">Questions?</p><h2>Contact the organizers</h2>{event.contact.email && <a href={`mailto:${event.contact.email}`}><Mail size={16} />{event.contact.email}</a>}{event.contact.phone && <a href={`tel:${event.contact.phone}`}><Phone size={16} />{event.contact.phone}</a>}</section>}
+        <header className="event-detail-heading">
+          <p className="society-eyebrow">{eventCategory}{event.edition && ` · ${event.edition}`}{event.year ? ` · ${event.year}` : ''}</p>
+          <h1>{event.name}</h1>
+          {tagline && <p className="event-detail-intro">{tagline}</p>}
+        </header>
+        <div className="event-detail-body">
+          <div className="event-detail-highlights" aria-label="Event at a glance">
+            <div><span className="event-highlight-icon"><CalendarDays size={17} /></span><span><small>Date</small><strong>{dateText}</strong></span></div>
+            <div><span className="event-highlight-icon"><MapPin size={17} /></span><span><small>Location</small><strong>{event.location || event.venue || 'To be announced'}</strong></span></div>
+            <div><span className="event-highlight-icon"><Ticket size={17} /></span><span><small>Registration</small><strong>{mode === 'free_entry' ? 'Free entry' : mode === 'free_registration' ? 'Free registration' : 'Paid entry'}</strong></span></div>
+          </div>
+          {event.description && <section className="event-content-section">
+            <p className="society-eyebrow">Event overview</p><h2>About the event</h2>
+            <div className="event-description">{aboutText}</div>
+          </section>}
+          {event.highlights?.length > 0 && <section className="event-content-section">
+            <p className="society-eyebrow">What to expect</p><h2>Event highlights</h2>
+            <ul className="event-highlight-list">{event.highlights.map((highlight, index) => <li key={`${index}-${highlight}`}>{highlight}</li>)}</ul>
+          </section>}
+          {event.activities && <section className="event-content-section">
+            <p className="society-eyebrow">The program</p><h2>Activities and program</h2>
+            <div className="event-description">{event.activities}</div>
+          </section>}
+          {(event.edition || event.year || event.contact?.email || event.contact?.phone) && <section className="event-content-section event-additional-info">
+            <p className="society-eyebrow">Good to know</p><h2>Additional information</h2>
+            <dl>{event.edition && <div><dt>Edition</dt><dd>{event.edition}</dd></div>}{event.year && <div><dt>Year</dt><dd>{event.year}</dd></div>}
+              {event.contact?.email && <div><dt>Organizer email</dt><dd><a href={`mailto:${event.contact.email}`}>{event.contact.email}</a></dd></div>}
+              {event.contact?.phone && <div><dt>Organizer phone</dt><dd><a href={`tel:${event.contact.phone}`}>{event.contact.phone}</a></dd></div>}
+            </dl>
+          </section>}
+          {event.gallery?.length > 0 && <section className="event-content-section">
+            <p className="society-eyebrow">In pictures</p><h2>Event gallery</h2>
+            <div className="event-detail-gallery">{event.gallery.map((item, index) => <figure key={item._id || item.url}><img src={item.url} alt={item.caption || `${event.name} photo ${index + 1}`} loading="lazy" />{item.caption && <figcaption>{item.caption}</figcaption>}</figure>)}</div>
+          </section>}
+        </div>
       </article>
       <aside className="event-info-card">
         {event.coverImage ? <img className="event-info-cover" src={event.coverImage} alt={`${event.name} cover`} /> : <div className="event-info-cover event-info-cover-placeholder"><CalendarDays size={38} /><span>{event.category.replaceAll('-', ' ')}</span></div>}
         <div className="event-info-body"><p className="society-eyebrow">Event information</p><h2>{event.name}</h2>
-          <dl className="event-info-facts"><div><dt><CalendarDays size={16} />Date</dt><dd>{dateText}</dd></div><div><dt><Clock3 size={16} />Time</dt><dd>{timeText}</dd></div><div><dt><MapPin size={16} />Venue</dt><dd>{[event.venue, event.location].filter(Boolean).join(', ') || 'To be announced'}</dd></div><div><dt><Ticket size={16} />Entry fee</dt><dd>{mode === 'free_entry' ? 'FREE ENTRY' : mode === 'free_registration' ? 'Free Registration' : event.registrationFee !== undefined ? `NPR ${Number(event.registrationFee).toLocaleString()}` : 'See registration details'}</dd></div></dl>
-          <p className={`event-registration-status ${registrationEnabled ? 'is-open' : ''}`}>{registrationStatus}</p>
-          {mode === 'paid' && event.paymentInstructions && <div className="event-payment-instructions"><strong>Payment information</strong><p>{event.paymentInstructions}</p></div>}
+          <dl className="event-info-facts"><div><dt><CalendarDays size={16} />Date</dt><dd>{dateText}</dd></div><div><dt><Clock3 size={16} />Time</dt><dd>{timeText}</dd></div><div><dt><MapPin size={16} />Venue</dt><dd>{[event.venue, event.location].filter(Boolean).join(', ') || 'To be announced'}</dd></div>{entryFee && <div><dt><Ticket size={16} />Entry fee</dt><dd>{entryFee}</dd></div>}</dl>
+          <p className={`event-registration-status ${registrationEnabled ? 'is-open' : ''} ${freeEntry ? 'is-free-entry' : ''}`}>{registrationStatus}</p>
+          {mode === 'paid' && canRegister && event.paymentInstructions && <div className="event-payment-instructions"><strong>Payment information</strong><p>{event.paymentInstructions}</p></div>}
           {registrationMessage && <p className="event-register-success" role="status">{registrationMessage}</p>}
           {registrationError && <p className="event-register-error" role="alert">{registrationError}</p>}
-          {canRegister && mode === 'free_registration' && !registerFormOpen && <button className="society-button event-register-button" onClick={() => setRegisterFormOpen(true)}>Register for event <ArrowRight size={16} /></button>}
+          {canRegister && mode === 'free_registration' && !registerFormOpen && <button className="society-button event-register-button" onClick={() => setRegisterFormOpen(true)}>Register now <ArrowRight size={16} /></button>}
           {canRegister && mode === 'free_registration' && registerFormOpen && <form className="event-register-form" onSubmit={submitFreeRegistration}><label>Full name<input required minLength={2} maxLength={100} value={registration.name} onChange={(e) => setRegistration({ ...registration, name: e.target.value })} /></label><label>Email<input required type="email" value={registration.email} onChange={(e) => setRegistration({ ...registration, email: e.target.value })} /></label><label>Phone (optional)<input type="tel" maxLength={30} value={registration.phone} onChange={(e) => setRegistration({ ...registration, phone: e.target.value })} /></label><div className="event-register-form-actions"><button type="submit" className="society-button" disabled={registering}>{registering ? 'Submitting…' : 'Complete registration'}</button><button type="button" className="event-register-cancel" onClick={() => setRegisterFormOpen(false)} aria-label="Cancel registration"><X size={16} /></button></div></form>}
-          {canRegister && mode === 'paid' && <a className="society-button event-register-button" href={event.registrationUrl} target={event.registrationUrl.startsWith('http') ? '_blank' : undefined} rel="noreferrer">Register for event <ArrowUpRight size={16} /></a>}
-          {mode === 'paid' && <p className="event-payment-note">Payment details are provided during registration. No payment is collected on this page.</p>}
+          {canRegister && mode === 'paid' && <a className="society-button event-register-button" href={event.registrationUrl} target={event.registrationUrl.startsWith('http') ? '_blank' : undefined} rel="noreferrer">Register now <ArrowUpRight size={16} /></a>}
         </div>
       </aside>
     </div>
