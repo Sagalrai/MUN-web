@@ -440,20 +440,27 @@ test('public gallery listing scopes results to published items and optional cate
 test('public event listing links conference editions to their MUN pages', async () => {
   const originalEventFind = Event.find;
   const originalConferenceFind = Conference.find;
+  let conferenceFilter;
+  const selectedFields = [];
   const event = { _id: 'event-1', slug: 'youth-forum', startsAt: new Date('2030-01-01'), toObject() { return { _id: this._id, slug: this.slug, startsAt: this.startsAt, category: 'workshop' }; } };
-  const conference = { _id: 'conference-1', slug: 'parivartan-mun-2030', startDate: new Date('2030-02-01'), toObject() { return { _id: this._id, slug: this.slug, startDate: this.startDate }; } };
+  const conference = { _id: 'conference-1', name: 'Parivartan MUN 2030', slug: 'parivartan-mun-2030', status: 'active', startDate: new Date('2030-02-01'), toObject() { return { _id: this._id, name: this.name, slug: this.slug, status: this.status, startDate: this.startDate }; } };
+  const newConference = { _id: 'conference-2', name: 'Youth MUN 2031', slug: 'youth-mun-2031', status: 'upcoming', startDate: new Date('2031-02-01'), toObject() { return { _id: this._id, name: this.name, slug: this.slug, status: this.status, startDate: this.startDate }; } };
   const makeQuery = (result) => ({
     sort() { return this; },
-    select() { return Promise.resolve(result); },
+    select(fields) { selectedFields.push(fields); return Promise.resolve(result); },
   });
   Event.find = () => makeQuery([event]);
-  Conference.find = () => makeQuery([conference]);
+  Conference.find = (filter) => { conferenceFilter = filter; return makeQuery([conference, newConference]); };
   const res = response();
   try {
     await getPublicEvents({}, res);
-    assert.deepEqual(res.body.map((item) => item.href), ['/events/youth-forum', '/mun/parivartan-mun-2030']);
+    assert.deepEqual(conferenceFilter, { status: { $in: ['upcoming', 'active', 'completed', 'archived'] } });
+    assert.match(selectedFields[1], /\bname\b.*\bdescription\b.*\bstartDate\b.*\bvenue\b.*\bcoverImage\b/);
+    assert.deepEqual(res.body.map((item) => item.href), ['/events/youth-forum', '/mun/parivartan-mun-2030', '/mun/youth-mun-2031']);
     assert.equal(res.body[1].category, 'mun');
     assert.equal(res.body[1].startsAt, conference.startDate);
+    assert.equal(res.body[2].name, 'Youth MUN 2031');
+    assert.equal(res.body[2].status, 'upcoming');
   } finally {
     Event.find = originalEventFind;
     Conference.find = originalConferenceFind;

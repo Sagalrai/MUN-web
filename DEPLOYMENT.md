@@ -69,7 +69,7 @@ The backend binds to `0.0.0.0` and respects the platform-provided `PORT`.
 ## Managing editions after deployment
 
 1. Sign in as an administrator and choose **Conferences**.
-2. Select **Create Conference** and fill in the required name, short name, year, edition number, and registration fee. Add dates, location, eligibility, committees, contact details, announcements, and pictures when ready; these are optional.
+2. Select **Create Conference** and fill in the required name, short name, year, edition number, and registration fee. New conferences start as Upcoming so they appear on the public landing page; choose Draft to keep one hidden while you prepare it. Add dates, location, eligibility, committees, contact details, announcements, and pictures when ready; these are optional.
 3. Upload the logo, cover image, and the payment QR for that edition. Cloudinary credentials are needed for uploads.
 4. Open registration when ready. The backend enforces the edition's status, open/closed flag, and deadline.
 5. Select **Make public** to activate the edition and update the public website. The previous active edition becomes upcoming.

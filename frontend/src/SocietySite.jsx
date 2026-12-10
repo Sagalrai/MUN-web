@@ -15,15 +15,39 @@ const emptySociety = {
   pastConferences: [],
 }
 
-function useResource(path) {
+const publicEventsRefreshInterval = 60_000
+
+function useResource(path, refreshInterval = 0) {
   const [result, setResult] = useState({ path: '', data: null, error: '', loading: true })
   useEffect(() => {
     let active = true
-    api(path)
-      .then((data) => { if (active) setResult({ path, data, error: '', loading: false }) })
-      .catch((error) => { if (active) setResult({ path, data: null, error: error.message, loading: false }) })
-    return () => { active = false }
-  }, [path])
+    let requestId = 0
+    const load = () => {
+      const currentRequestId = ++requestId
+      api(path)
+        .then((data) => {
+          if (active && currentRequestId === requestId) setResult({ path, data, error: '', loading: false })
+        })
+        .catch((error) => {
+          if (active && currentRequestId === requestId) {
+            setResult((current) => ({
+              path,
+              data: current.path === path ? current.data : null,
+              error: error.message,
+              loading: false,
+            }))
+          }
+        })
+    }
+    load()
+    const intervalId = refreshInterval ? window.setInterval(load, refreshInterval) : null
+    if (refreshInterval) window.addEventListener('focus', load)
+    return () => {
+      active = false
+      if (intervalId) window.clearInterval(intervalId)
+      if (refreshInterval) window.removeEventListener('focus', load)
+    }
+  }, [path, refreshInterval])
   return result.path === path ? result : { data: null, error: '', loading: true }
 }
 
@@ -121,17 +145,25 @@ function upcomingEventDate(event) {
 
 function SocietyHome() {
   const { data, error, loading } = useResource('/society')
-  const { data: eventsData } = useResource('/society/events')
+  const { data: eventsData, error: eventsError } = useResource('/society/events', publicEventsRefreshInterval)
   const { profile, board, ocMembers, history, activities, gallery, initiatives } = data || emptySociety
   const featured = initiatives?.[0]
+  const seenUpcomingEvents = new Set()
   const upcomingEvents = (eventsData || [])
     .filter(isUpcomingEvent)
+    .filter((event) => {
+      const id = event._id || event.href || event.slug
+      if (!id) return true
+      const key = `${event.category || 'event'}:${id}`
+      if (seenUpcomingEvents.has(key)) return false
+      seenUpcomingEvents.add(key)
+      return true
+    })
     .sort((a, b) => {
       const munFirst = Number(b.category === 'mun') - Number(a.category === 'mun')
       if (munFirst) return munFirst
       return (Date.parse(a.startsAt || '') || Number.MAX_SAFE_INTEGER) - (Date.parse(b.startsAt || '') || Number.MAX_SAFE_INTEGER)
     })
-    .slice(0, 3)
   const heroPhoto = profile.homePhoto1 || profile.heroImage || featured?.image || activities?.find((item) => item.coverImage)?.coverImage || ''
   const heroPhotoAlt = profile.homePhoto1 || profile.heroImage ? profile.name : featured?.title || 'Parivartan Society community'
   return <SiteFrame profile={profile}>
@@ -173,6 +205,7 @@ function SocietyHome() {
           </div>
         </section>
 
+        {eventsError && <p className="society-events-refresh-error" role="status">Could not refresh the event list. Showing saved events where available. {eventsError}</p>}
         {upcomingEvents.length > 0 && <section className="society-upcoming-section" aria-labelledby="society-upcoming-title">
           <div className="society-upcoming-heading">
             <div><p className="society-eyebrow">On the calendar</p><h2 id="society-upcoming-title">Upcoming events</h2><p>Join us at an upcoming conference or society event.</p></div>

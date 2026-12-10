@@ -80,6 +80,7 @@
 .society-asset-picker { display: grid; align-content: start; gap: 7px; min-width: 0; }
 .society-admin-page .society-remove-image { justify-self: start; min-height: 30px; padding: 0 9px; color: #a13b2e; }
 .society-upcoming-section { width: min(1540px, 100%); margin: 0 auto; padding: clamp(54px, 7vw, 88px) clamp(24px, 7vw, 104px); }
+.society-events-refresh-error { width: min(1540px, 100%); margin: 0 auto; padding: 10px clamp(24px, 7vw, 104px); color: #9f3325; font-size: 12px; }
 .society-upcoming-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 25px; }
 .society-upcoming-heading .society-eyebrow { margin-bottom: 9px; }
 .society-upcoming-heading h2 { margin: 0; color: #172033; font-family: 'Playfair Display', Georgia, serif; font-size: clamp(30px, 4vw, 44px); font-weight: 600; letter-spacing: -.035em; }
