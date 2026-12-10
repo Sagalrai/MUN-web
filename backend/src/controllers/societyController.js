@@ -2,6 +2,7 @@ import Activity from '../models/Activity.js';
 import BoardMember from '../models/BoardMember.js';
 import Conference from '../models/Conference.js';
 import Event from '../models/Event.js';
+import EventRegistration from '../models/EventRegistration.js';
 import FeaturedInitiative from '../models/FeaturedInitiative.js';
 import GalleryItem from '../models/GalleryItem.js';
 import HistoryMilestone from '../models/HistoryMilestone.js';
@@ -37,6 +38,7 @@ const editableFields = {
   events: [
     'name', 'slug', 'category', 'edition', 'year', 'description', 'startsAt', 'endsAt',
     'registrationOpensAt', 'registrationClosesAt', 'venue', 'location', 'registrationFee',
+    'registrationType', 'registrationAvailability', 'paymentInstructions', 'highlights', 'activities',
     'coverImage', 'coverImagePublicId', 'gallery', 'status', 'featured', 'registrationUrl', 'contact', 'order',
   ],
   initiatives: ['eyebrow', 'title', 'description', 'image', 'imagePublicId', 'targetType', 'targetSlug', 'targetUrl', 'published', 'order'],
@@ -76,6 +78,21 @@ const safeHttpUrl = (value) => {
   }
 };
 const safeRegistrationUrl = (value) => !value || (typeof value === 'string' && ((value.startsWith('/') && !value.startsWith('//')) || safeHttpUrl(value)));
+const validateEventRegistration = (data, { requirePaidFee = false } = {}) => {
+  const type = data.registrationType || 'paid';
+  const availability = data.registrationAvailability || 'open';
+  if (!['paid', 'free_entry', 'free_registration'].includes(type)) return 'Choose a valid registration type';
+  if (!['open', 'closed', 'not_required'].includes(availability)) return 'Choose a valid registration availability';
+  if (type === 'paid' && ((requirePaidFee && (data.registrationFee === undefined || data.registrationFee === '' || Number(data.registrationFee) <= 0))
+    || (data.registrationFee !== undefined && (!Number.isFinite(Number(data.registrationFee)) || Number(data.registrationFee) < 0)))) {
+    return 'Paid registration requires a fee greater than zero';
+  }
+  if (type !== 'paid' && Number(data.registrationFee || 0) !== 0) return 'Free event registration cannot have a fee';
+  if (type === 'free_entry' && availability !== 'not_required') return 'Free entry events must not require registration';
+  if (type === 'free_registration' && availability === 'not_required') return 'Use free entry when attendees do not need to register';
+  if (type === 'paid' && availability === 'not_required') return 'Use free entry when registration is not required';
+  return null;
+};
 const validateProfileLinks = (data) => {
   const links = [
     data.contact?.website,
@@ -251,7 +268,7 @@ export const getPublicEvents = async (req, res) => {
   const [events, conferences] = await Promise.all([
     Event.find({ status: { $in: ['published', 'completed'] } })
       .sort({ featured: -1, order: 1, startsAt: 1 })
-      .select('name slug category edition year description startsAt endsAt venue location registrationOpensAt registrationClosesAt registrationFee coverImage status featured registrationUrl contact'),
+      .select('name slug category edition year description startsAt endsAt venue location registrationOpensAt registrationClosesAt registrationFee registrationType registrationAvailability coverImage status featured registrationUrl contact'),
     Conference.find({ status: { $in: ['upcoming', 'active', 'completed', 'archived'] } })
       .sort({ year: -1, edition: -1 })
       .select('name slug shortName edition year description startDate endDate venue registrationFee coverImage status registrationOpen registrationDeadline contact'),
@@ -284,9 +301,42 @@ export const getPublicEvents = async (req, res) => {
 
 export const getPublicEvent = async (req, res) => {
   const event = await Event.findOne({ slug: req.params.slug, status: { $in: ['published', 'completed'] } })
-    .select('name slug category edition year description startsAt endsAt venue location registrationOpensAt registrationClosesAt registrationFee coverImage gallery status featured registrationUrl contact');
+    .select('name slug category edition year description highlights activities startsAt endsAt venue location registrationOpensAt registrationClosesAt registrationFee registrationType registrationAvailability paymentInstructions coverImage gallery status featured registrationUrl contact');
   if (!event) return res.status(404).json({ message: 'Event not found' });
   res.json(event);
+};
+
+export const registerForEvent = async (req, res) => {
+  const event = await Event.findOne({ slug: req.params.slug, status: 'published' })
+    .select('name registrationType registrationAvailability registrationOpensAt registrationClosesAt');
+  if (!event) return res.status(404).json({ message: 'Event not found' });
+  if (event.registrationType === 'free_entry' || event.registrationAvailability === 'not_required') {
+    return res.status(400).json({ message: 'This event does not require registration' });
+  }
+  if (event.registrationType !== 'free_registration') {
+    return res.status(400).json({ message: 'This event does not accept free registrations' });
+  }
+  const now = new Date();
+  if (event.registrationAvailability !== 'open'
+    || (event.registrationOpensAt && now < event.registrationOpensAt)
+    || (event.registrationClosesAt && now > event.registrationClosesAt)) {
+    return res.status(403).json({ message: 'Registration is currently closed' });
+  }
+  const name = String(req.body.name || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const phone = String(req.body.phone || '').trim();
+  if (name.length < 2 || name.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ message: 'Enter a valid name and email address' });
+  }
+  if (phone.length > 30) return res.status(400).json({ message: 'Enter a valid phone number' });
+  try {
+    await EventRegistration.create({ eventId: event._id, name, email, phone });
+    return res.status(201).json({ message: `You are registered for ${event.name}` });
+  } catch (error) {
+    if (error?.code === 11000) return res.status(409).json({ message: 'This email is already registered for this event' });
+    console.error('Event registration failed', error);
+    return res.status(500).json({ message: 'Unable to register for this event' });
+  }
 };
 
 export const getAdminSocietyContent = async (req, res) => {
@@ -372,6 +422,10 @@ export const createAdminResource = async (req, res) => {
   if (req.params.resource === 'events' && !safeRegistrationUrl(data.registrationUrl)) {
     return res.status(400).json({ message: 'Registration links must be relative paths or use http or https' });
   }
+  if (req.params.resource === 'events') {
+    const message = validateEventRegistration({ registrationType: 'paid', registrationAvailability: 'open', ...data }, { requirePaidFee: true });
+    if (message) return res.status(400).json({ message });
+  }
   try {
     const record = await Model.create(data);
     const memberResource = ['board', 'oc'].includes(req.params.resource);
@@ -403,6 +457,16 @@ export const updateAdminResource = async (req, res) => {
   }
   if (req.params.resource === 'events' && !safeRegistrationUrl(data.registrationUrl)) {
     return res.status(400).json({ message: 'Registration links must be relative paths or use http or https' });
+  }
+  if (req.params.resource === 'events') {
+    const existing = await Event.findById(req.params.id).select('registrationType registrationAvailability registrationFee');
+    if (!existing) return res.status(404).json({ message: 'Content record not found' });
+    const message = validateEventRegistration({
+      registrationType: data.registrationType ?? existing.registrationType,
+      registrationAvailability: data.registrationAvailability ?? existing.registrationAvailability,
+      registrationFee: data.registrationFee ?? existing.registrationFee,
+    }, { requirePaidFee: Object.hasOwn(data, 'registrationType') || Object.hasOwn(data, 'registrationFee') });
+    if (message) return res.status(400).json({ message });
   }
   try {
     const record = await Model.findByIdAndUpdate(

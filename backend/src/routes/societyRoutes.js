@@ -10,6 +10,7 @@ import {
   getPublicActivities,
   getPublicEvent,
   getPublicEvents,
+  registerForEvent,
   getPublicGallery,
   getPublicSociety,
   listAdminResource,
@@ -29,6 +30,7 @@ router.get('/', getPublicSociety);
 router.get('/activities', getPublicActivities);
 router.get('/activities/:slug', getPublicActivity);
 router.get('/events', getPublicEvents);
+router.post('/events/:slug/register', registerForEvent);
 router.get('/events/:slug', getPublicEvent);
 router.get('/gallery', getPublicGallery);
 

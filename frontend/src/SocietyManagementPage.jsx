@@ -43,10 +43,14 @@ const resourceFields = {
   events: [
     ['name', 'Event name', 'text', true], ['slug', 'Page slug', 'text', true],
     ['category', 'Category', 'select', true, ['workshop', 'debate', 'youth-summit', 'leadership-program', 'other']],
-    ['edition', 'Edition', 'text'], ['year', 'Year', 'number'], ['description', 'Description', 'textarea'],
+    ['edition', 'Edition', 'text'], ['year', 'Year', 'number'], ['description', 'Description / introduction', 'textarea'],
+    ['highlightsText', 'Highlights (one per line)', 'textarea'], ['activities', 'Activities and schedule', 'textarea'],
     ['startsAt', 'Starts at', 'datetime-local'], ['endsAt', 'Ends at', 'datetime-local'],
     ['registrationOpensAt', 'Registration opens', 'datetime-local'], ['registrationClosesAt', 'Registration closes', 'datetime-local'],
-    ['venue', 'Venue', 'text'], ['location', 'Location', 'text'], ['registrationFee', 'Fee', 'number'],
+    ['venue', 'Venue', 'text'], ['location', 'Location', 'text'],
+    ['registrationType', 'Registration type', 'select', true, ['paid', 'free_entry', 'free_registration']],
+    ['registrationAvailability', 'Registration availability', 'select', true, ['open', 'closed', 'not_required']],
+    ['registrationFee', 'Registration fee (NPR)', 'number'], ['paymentInstructions', 'Payment instructions and methods', 'textarea'],
     ['registrationUrl', 'Registration URL or path', 'url'], ['contactEmail', 'Contact email', 'email'],
     ['contactPhone', 'Contact phone', 'text'], ['order', 'Display order', 'number'],
     ['featured', 'Feature on event listing', 'checkbox'], ['status', 'Publication status', 'select', true, ['draft', 'published', 'completed', 'cancelled']],
@@ -125,6 +129,7 @@ function recordToForm(resource, record = {}) {
   if (resource === 'events') {
     form.contactEmail = record.contact?.email || ''
     form.contactPhone = record.contact?.phone || ''
+    form.highlightsText = (record.highlights || []).join('\n')
   }
   if (['board', 'oc'].includes(resource)) {
     form.photo = record.photo || ''
@@ -174,6 +179,12 @@ function recordPayload(resource, form) {
     }
     if (form.year) result.year = Number(form.year)
     if (form.registrationFee !== '' && form.registrationFee !== undefined) result.registrationFee = Number(form.registrationFee)
+    result.highlights = (form.highlightsText || '').split('\n').map((line) => line.trim()).filter(Boolean)
+    delete result.highlightsText
+    if (form.registrationType !== 'paid') {
+      result.registrationFee = 0
+      result.paymentInstructions = ''
+    }
     result.order = Number(form.order || 0)
   }
   if (resource === 'history' || resource === 'activities' || resource === 'gallery') result.date = form.date || null
@@ -189,7 +200,7 @@ function recordPayload(resource, form) {
 function EditorField({ label, type, required, choices, value, onChange }) {
   if (type === 'checkbox') return <label className="check-row"><input type="checkbox" checked={Boolean(value)} onChange={(event) => onChange(event.target.checked)} />{label}</label>
   if (type === 'textarea') return <label>{label}<textarea required={required} value={value || ''} rows={4} onChange={(event) => onChange(event.target.value)} /></label>
-  if (type === 'select') return <label>{label}<select required={required} value={value || ''} onChange={(event) => onChange(event.target.value)}><option value="">Choose one</option>{choices.map((choice) => <option value={choice} key={choice}>{choice.replaceAll('-', ' ')}</option>)}</select></label>
+  if (type === 'select') return <label>{label}<select required={required} value={value || ''} onChange={(event) => onChange(event.target.value)}><option value="">Choose one</option>{choices.map((choice) => <option value={choice} key={choice}>{({ paid: 'Paid registration', free_entry: 'Free entry (no registration)', free_registration: 'Registration required · no payment', open: 'Open', closed: 'Closed', not_required: 'Not required' })[choice] || choice.replaceAll('-', ' ')}</option>)}</select></label>
   return <label>{label}<input required={required} type={type} value={value ?? ''} onChange={(event) => onChange(event.target.value)} /></label>
 }
 
@@ -210,6 +221,8 @@ function SocietyManagementPage({ notify }) {
   const [form, setForm] = useState(profileDefaults)
   const [asset, setAsset] = useState(null)
   const [galleryAssets, setGalleryAssets] = useState([])
+  const [removedGallery, setRemovedGallery] = useState([])
+  const [galleryCaptions, setGalleryCaptions] = useState({})
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const editorOpen = tab !== 'profile'
@@ -241,6 +254,8 @@ function SocietyManagementPage({ notify }) {
         setForm({})
         setAsset(null)
         setGalleryAssets([])
+        setRemovedGallery([])
+        setGalleryCaptions({})
       }
     }
     window.addEventListener('keydown', closeOnEscape)
@@ -252,6 +267,8 @@ function SocietyManagementPage({ notify }) {
     setRecord(null)
     setAsset(null)
     setGalleryAssets([])
+    setRemovedGallery([])
+    setGalleryCaptions({})
     setForm(next === 'profile' ? profileToForm(content?.profile) : {})
     setError('')
   }
@@ -261,6 +278,8 @@ function SocietyManagementPage({ notify }) {
     setForm(tab === 'profile' ? profileToForm(item) : recordToForm(tab, item))
     setAsset(null)
     setGalleryAssets([])
+    setRemovedGallery([])
+    setGalleryCaptions({})
     setError('')
   }
 
@@ -305,6 +324,7 @@ function SocietyManagementPage({ notify }) {
           throw new Error('Choose a profile photo before saving this member')
         }
         payload = recordPayload(tab, form)
+        if (tab === 'events') payload.gallery = (record?.gallery || []).filter((image) => !removedGallery.includes(image._id)).map((image) => ({ ...image, caption: galleryCaptions[image._id] ?? image.caption }))
         if (asset) {
           const folder = ['board', 'history', 'oc'].includes(tab) ? tab : tab === 'initiatives' ? 'initiatives' : tab === 'gallery' ? 'gallery' : tab === 'events' ? 'events' : 'activities'
           const image = await uploadOne(asset, folder)
@@ -324,7 +344,7 @@ function SocietyManagementPage({ notify }) {
         }
         if (tab === 'events' && galleryAssets.length) {
           const uploaded = await Promise.all(galleryAssets.map((file) => uploadOne(file, 'events')))
-          payload.gallery = [...(record?.gallery || []), ...uploaded.map((image) => ({ url: image.url, publicId: image.publicId, caption: '' }))]
+          payload.gallery = [...(payload.gallery || []), ...uploaded.map((image) => ({ url: image.url, publicId: image.publicId, caption: '' }))]
         }
         if (tab === 'gallery' && galleryAssets.length) {
           const uploaded = await Promise.all(galleryAssets.map((file) => uploadOne(file, 'gallery')))
@@ -351,6 +371,10 @@ function SocietyManagementPage({ notify }) {
         notify(record ? 'Content updated' : 'Content added')
         setRecord(null)
         setForm({})
+        setAsset(null)
+        setGalleryAssets([])
+        setRemovedGallery([])
+        setGalleryCaptions({})
         await load()
         return saved
       }
@@ -428,17 +452,34 @@ function SocietyManagementPage({ notify }) {
         <button className="button button-primary full-field" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving...' : 'Save society information'}</button>
       </form> : <form className="report-form" onSubmit={save}>
         {['board', 'oc'].includes(tab) && <AssetPicker key={tab} label="Profile photo" hint="Required for member profiles. Preview appears before saving." current={form.photo} onChange={(file) => setAsset(file)} />}
-        {resourceFields[tab].filter(([field]) => tab !== 'initiatives' || (form.targetType === 'url' ? field !== 'targetSlug' : field !== 'targetUrl')).map(([field, label, type, required, choices]) => {
+        {resourceFields[tab]
+          .filter(([field]) => tab !== 'initiatives' || (form.targetType === 'url' ? field !== 'targetSlug' : field !== 'targetUrl'))
+          .filter(([field]) => tab !== 'events' || form.registrationType === 'paid' || !['registrationFee', 'paymentInstructions'].includes(field))
+          .filter(([field]) => tab !== 'events' || form.registrationType !== 'free_entry' || !['registrationOpensAt', 'registrationClosesAt', 'registrationUrl'].includes(field))
+          .filter(([field]) => tab !== 'events' || form.registrationType === 'paid' || field !== 'registrationUrl')
+          .map(([field, label, type, required, choices]) => {
           if (tab === 'initiatives' && field === 'targetSlug') {
             const options = form.targetType === 'conference'
               ? conferences.map((item) => [item.slug, `${item.name} · ${item.year}`])
               : (content?.events || []).filter((item) => item.status === 'published').map((item) => [item.slug, item.name])
             return <label key={field}>Destination item<select required value={form.targetSlug || ''} onChange={(event) => update(field, event.target.value)}><option value="">Choose destination</option>{options.map(([value, name]) => <option value={value} key={value}>{name}</option>)}</select></label>
           }
-          return <EditorField key={field} field={field} label={label} type={type} required={required} choices={choices} value={form[field]} onChange={(value) => update(field, value)} />
+          const fieldChoices = tab === 'events' && field === 'registrationAvailability' && form.registrationType === 'free_entry' ? ['not_required'] : choices
+          return <EditorField key={field} field={field} label={label} type={type} required={required || (tab === 'events' && field === 'registrationFee' && form.registrationType === 'paid')} choices={fieldChoices} value={form[field]} onChange={(value) => {
+            update(field, value)
+            if (tab === 'events' && field === 'registrationType') {
+              if (value === 'free_entry') update('registrationAvailability', 'not_required')
+              if (value === 'free_registration' && form.registrationAvailability === 'not_required') update('registrationAvailability', 'open')
+              if (value === 'paid' && form.registrationAvailability === 'not_required') update('registrationAvailability', 'open')
+            }
+            if (tab === 'events' && field === 'registrationAvailability' && value === 'not_required') update('registrationType', 'free_entry')
+          }} />
         })}
         {!['board', 'oc'].includes(tab) && <AssetPicker label={tab === 'history' ? 'Photograph' : tab === 'gallery' ? 'Gallery image' : tab === 'initiatives' ? 'Initiative image' : 'Cover image'} current={form[imageField]} multiple={tab === 'gallery'} onChange={(file) => tab === 'gallery' && Array.isArray(file) ? setGalleryAssets(file) : setAsset(file)} />}
-        {tab === 'events' && <AssetPicker label="Add gallery images" multiple onChange={setGalleryAssets} />}
+        {tab === 'events' && <>
+          {record?.gallery?.filter((image) => !removedGallery.includes(image._id)).length > 0 && <div className="society-event-gallery-editor"><strong>Event gallery photos</strong><div>{record.gallery.filter((image) => !removedGallery.includes(image._id)).map((image, index) => <figure key={image._id || image.url}><img src={image.url} alt={image.caption || `Event photo ${index + 1}`} /><label>Caption<input value={galleryCaptions[image._id] ?? image.caption ?? ''} onChange={(event) => setGalleryCaptions((current) => ({ ...current, [image._id]: event.target.value }))} /></label><button type="button" onClick={() => setRemovedGallery((current) => [...current, image._id])} aria-label={`Remove photo ${index + 1}`}><Trash2 size={14} />Remove</button></figure>)}</div></div>}
+          <AssetPicker label="Add gallery photos" hint="Upload 2–3 or more JPG, PNG or WebP photos. Existing photos stay until you remove them." multiple onChange={setGalleryAssets} />
+        </>}
         <button className="button button-primary full-field" type="submit" disabled={saving}><Save size={15} />{saving ? 'Saving...' : record ? 'Save changes' : ['board', 'oc'].includes(tab) ? `Add ${editorTitle}` : 'Add content'}</button>
       </form>}
       </section>
