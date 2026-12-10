@@ -12,13 +12,6 @@ export default function RegistrationRecovery({ conferenceId, initialEmail = '', 
   const [cooldown, setCooldown] = useState(0)
 
   useEffect(() => {
-    if (initialOpen) {
-      setOpen(true)
-      setEmail(initialEmail)
-    }
-  }, [initialEmail, initialOpen])
-
-  useEffect(() => {
     if (!cooldown) return undefined
     const timer = window.setTimeout(() => setCooldown((remaining) => Math.max(remaining - 1, 0)), 1000)
     return () => window.clearTimeout(timer)
@@ -63,7 +56,7 @@ export default function RegistrationRecovery({ conferenceId, initialEmail = '', 
 
   return <section className="registration-recovery">
     {!open
-      ? <button className="button button-quiet" type="button" onClick={() => setOpen(true)}>Already started registration? Recover access</button>
+      ? <button className="button button-quiet" type="button" onClick={() => { setEmail(initialEmail); setOpen(true) }}>Already started registration? Recover access</button>
       : <>
         <h2>Recover a pending registration</h2>
         <p>We’ll email a one-time code if this address has a pending registration.</p>

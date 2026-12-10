@@ -12,10 +12,9 @@ import volunteerRoutes from './routes/volunteerRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import registrationRoutes from './routes/registrationroutes.js';
 import paymentRoutes from './routes/paymentroutes.js';
-import { requireAuth, requireAdmin, requireStaff } from './middleware/auth.js';
+import { requireAuth, requireAdmin, requireDelegateManagement, requireStaff } from './middleware/auth.js';
 import publicRoutes from './routes/publicRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
-import importRoutes from './routes/importRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import conferenceRoutes from './routes/conferenceRoutes.js';
 import societyRoutes from './routes/societyRoutes.js';
@@ -96,11 +95,10 @@ app.use('/api/society', societyRoutes);
 app.use('/api/public', publicVerificationLimiter, publicRoutes);
 app.use('/api/registration', registrationRoutes);
 app.use('/api/payment', paymentRoutes);
-app.use('/api/delegates', requireAuth, requireAdmin, requireConference, delegateRoutes);
+app.use('/api/delegates', requireAuth, requireConference, requireDelegateManagement, delegateRoutes);
 app.use('/api/ocs', requireAuth, requireAdmin, requireConference, ocRoutes);
 app.use('/api/volunteers', requireAuth, requireAdmin, requireConference, volunteerRoutes);
 app.use('/api/dashboard', requireAuth, requireAdmin, requireConference, dashboardRoutes);
-app.use('/api/import', requireAuth, requireAdmin, requireConference, importRoutes);
 app.use('/api/reports', requireAuth, requireStaff, requireConference, reportRoutes);
 
 app.get('/api/health', (req, res) => {

@@ -4,6 +4,7 @@ import Admin from '../models/Admin.js';
 import Volunteer from '../models/Volunteer.js';
 import Conference from '../models/Conference.js';
 import mongoose from 'mongoose';
+import { canManageDelegates } from '../utils/permissions.js';
 
 export const login = async (req, res) => {
   try {
@@ -31,7 +32,7 @@ export const me = async (req, res) => {
   if (req.admin.userType === 'oc') {
     const volunteer = await Volunteer.findOne({ _id: req.admin.userId, conferenceId: req.admin.conferenceId });
     if (!volunteer) return res.status(404).json({ message: 'OC not found' });
-    return res.json({ id: volunteer._id, name: volunteer.name, email: volunteer.email, role: 'OC', volunteerId: volunteer.volunteerId, conferenceId: volunteer.conferenceId });
+    return res.json({ id: volunteer._id, name: volunteer.name, email: volunteer.email, role: 'OC', position: volunteer.role, canManageDelegates: canManageDelegates(volunteer.role), volunteerId: volunteer.volunteerId, conferenceId: volunteer.conferenceId });
   }
   const admin = await Admin.findById(req.admin.adminId);
   if (!admin) return res.status(404).json({ message: 'Admin not found' });
@@ -71,6 +72,8 @@ export const ocLogin = async (req, res) => {
         name: volunteer.name,
         email: volunteer.email,
         role: 'OC',
+        position: volunteer.role,
+        canManageDelegates: canManageDelegates(volunteer.role),
         volunteerId: volunteer.volunteerId,
         conferenceId: volunteer.conferenceId,
         conferenceName: conference.name,

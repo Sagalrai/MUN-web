@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import QRCode from 'qrcode'
-import { Archive, ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, ChevronRight, CircleUserRound, ClipboardCheck, ClipboardList, Download, Eye, FileUp, Image, LayoutDashboard, LogOut, Menu, Pencil, Plus, Search, Trash2, Users, X } from 'lucide-react'
+import { Archive, ArrowUpRight, BarChart3, BookOpen, CalendarDays, Check, ChevronRight, CircleUserRound, ClipboardCheck, ClipboardList, Download, Eye, Image, LayoutDashboard, LogOut, Menu, Pencil, Plus, Search, Trash2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { API_URL, api } from './api'
@@ -17,7 +17,7 @@ const getPublicAppUrl = () => {
   return 'http://localhost:5173'
 }
 const PUBLIC_APP_URL = getPublicAppUrl()
-const ROLES = ['President', 'Vice President', 'Treasurer', 'Chapter Head', 'Chief of Staff', 'Secretary General', 'Director General', 'Marketing & PRO', 'Design & IT', 'Finance', 'Logistics', 'Delegate Affairs', 'Hospitality', 'Crisis' ]
+const ROLES = ['President', 'Vice President', 'Treasurer', 'Chapter Head', 'Chief of Staff', 'Secretary General', 'Director General', 'Marketing & PRO', 'Design & IT', 'Finance', 'Logistics', 'Delegate Affairs', 'USG of Delegate Affairs', 'Hospitality', 'Crisis' ]
 const delegateFields = [['name', 'Full name'], ['email', 'Email'], ['phone', 'Phone'], ['school', 'School'], ['committee', 'Committee'], ['country', 'Country']]
 const volunteerFields = [['name', 'Full name'], ['email', 'Email'], ['phone', 'Phone'], ['school', 'School'], ['role', 'Role'], ['photo', 'Photo'], ['password', 'OC login password']]
 const blankForm = (type) => Object.fromEntries((type === 'delegate' ? delegateFields : volunteerFields).map(([key]) => [key, '']))
@@ -51,7 +51,7 @@ function PhoneField({ value, onChange }) {
 }
 function MemberPhoto({ row, large = false }) { const className = large ? 'person-photo detail-photo' : 'person-photo'; return row.photo ? <img className={className} src={row.photo} alt={`${row.name} profile`} /> : <span className={`${large ? 'detail-photo' : 'person-avatar'} person-placeholder`}>{row.name.split(' ').map((p) => p[0]).join('')}</span> }
 function Sidebar({ open, onClose, onLogout }) {
-  const navItems = [{ label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard }, { label: 'Society content', to: '/admin/society-content', icon: BookOpen }, { label: 'Conferences', to: '/admin/conferences', icon: CalendarDays }, { label: 'Payment review', to: '/admin/payment-review', icon: Check }, { label: 'Delegates', to: '/admin/delegates', icon: Users }, { label: 'OC', to: '/admin/volunteers', icon: ClipboardList }, { label: 'Orientation', to: '/admin/orientation-reports', icon: ClipboardCheck }, { label: 'Purchases', to: '/admin/purchase-reports', icon: ReceiptIcon }, { label: 'OC Dashboard', to: '/admin/oc-workspace', icon: CalendarDays }, { label: 'Import data', to: '/admin/import', icon: FileUp }]
+  const navItems = [{ label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard }, { label: 'Society content', to: '/admin/society-content', icon: BookOpen }, { label: 'Conferences', to: '/admin/conferences', icon: CalendarDays }, { label: 'Payment review', to: '/admin/payment-review', icon: Check }, { label: 'Delegates', to: '/admin/delegates', icon: Users }, { label: 'OC', to: '/admin/volunteers', icon: ClipboardList }, { label: 'Orientation', to: '/admin/orientation-reports', icon: ClipboardCheck }, { label: 'Purchases', to: '/admin/purchase-reports', icon: ReceiptIcon }, { label: 'OC Dashboard', to: '/admin/oc-workspace', icon: CalendarDays }]
   return <><button className={`mobile-scrim ${open ? 'show' : ''}`} aria-label="Close menu" onClick={onClose} /><aside className={`sidebar ${open ? 'sidebar-open' : ''}`}><div className="sidebar-brand"><Crest /><div><strong>Parivartan</strong><small>Society workspace</small></div><button className="mobile-close" onClick={onClose} aria-label="Close menu"><X size={18} /></button></div><p className="nav-label">Workspace</p><nav className="main-nav">{navItems.map(({ label, to, icon: Icon }) => <NavLink end={to.endsWith('/dashboard')} key={to} to={to} onClick={onClose} className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}><Icon size={17} strokeWidth={1.7} /><span>{label}</span></NavLink>)}</nav><div className="sidebar-bottom"><button className="nav-item" onClick={onLogout}><LogOut size={17} strokeWidth={1.7} /><span>Log out</span></button><div className="user-chip"><span className="avatar">AD</span><span><strong>Admin account</strong><small>Operations</small></span></div></div></aside></>
 }
 function ReceiptIcon(props) { return <Image {...props} /> }
@@ -75,7 +75,7 @@ function ConferenceSwitcher() {
   return <label className="conference-switcher"><span className="sr-only">Selected conference</span><select aria-label="Selected conference" value={selectedId} onChange={switchConference}><option value="" disabled>Choose conference</option>{conferences.map((item) => <option key={item._id} value={item._id}>{item.shortName} {item.year} · Ed. {item.edition}</option>)}</select>{error && <span className="message error">{error}</span>}</label>
 }
 
-function Header({ onMenu }) { const location = useLocation(); const title = location.pathname.includes('society-content') ? 'Society content' : location.pathname.includes('conferences') ? 'Conference management' : location.pathname.includes('payment-review') ? 'Payment review' : location.pathname.includes('volunteers') ? 'OC' : location.pathname.includes('orientation') ? 'Orientation' : location.pathname.includes('purchase') ? 'Purchases' : location.pathname.includes('oc-workspace') ? 'OC Dashboard' : location.pathname.includes('import') ? 'Import data' : location.pathname.includes('delegates') ? 'Delegates' : 'Dashboard'; return <header className="content-header"><button className="menu-trigger" onClick={onMenu} aria-label="Open menu"><Menu size={21} /></button><div className="breadcrumbs"><span>Parivartan Society</span><ChevronRight size={14} /><strong>{title}</strong></div><div className="header-actions"><ConferenceSwitcher /><span className="status-online">● Database live</span><div className="header-profile"><span className="avatar">AD</span><span>Admin</span></div></div></header> }
+function Header({ onMenu }) { const location = useLocation(); const title = location.pathname.includes('society-content') ? 'Society content' : location.pathname.includes('conferences') ? 'Conference management' : location.pathname.includes('payment-review') ? 'Payment review' : location.pathname.includes('volunteers') ? 'OC' : location.pathname.includes('orientation') ? 'Orientation' : location.pathname.includes('purchase') ? 'Purchases' : location.pathname.includes('oc-workspace') ? 'OC Dashboard' : location.pathname.includes('delegates') ? 'Delegates' : 'Dashboard'; return <header className="content-header"><button className="menu-trigger" onClick={onMenu} aria-label="Open menu"><Menu size={21} /></button><div className="breadcrumbs"><span>Parivartan Society</span><ChevronRight size={14} /><strong>{title}</strong></div><div className="header-actions"><ConferenceSwitcher /><span className="status-online">● Database live</span><div className="header-profile"><span className="avatar">AD</span><span>Admin</span></div></div></header> }
 function SectionHeading({ eyebrow, title, description, action }) { return <div className="section-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1>{description && <p className="heading-description">{description}</p>}</div>{action}</div> }
 function EmptyState({ text }) { return <div className="empty-state"><Users size={25} /><p>{text}</p></div> }
 
@@ -181,7 +181,7 @@ function PaymentReviewPage() {
 function Stat({ label, value, note, icon: Icon, accent }) { return <div className={`stat-card ${accent ? 'accent' : ''}`}><div className="stat-top"><span>{label}</span><Icon size={18} /></div><strong>{value}</strong><small>{note}</small></div> }
 function SurfaceHeading({ eyebrow, title }) { return <div className="surface-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div></div> }
 
-function MemberPage({ type, notify }) {
+export function MemberPage({ type, notify }) {
   const isDelegate = type === 'delegate'
   const endpoint = isDelegate ? '/delegates' : '/volunteers'
   const [rows, setRows] = useState([])
@@ -281,8 +281,6 @@ function Modal({ children, onClose, className = '' }) { return <AnimatePresence>
 function DetailModal({ record, type, onClose, onQr }) { const isDelegate = type === 'delegate'; return <Modal onClose={onClose}><MemberPhoto row={record} large /><p className="eyebrow">Verified record</p><h2>{record.name}</h2><p className="detail-id">{record.delegateId || record.volunteerId}</p><div className="detail-grid">{Object.entries(record).filter(([key]) => ['name', 'photo', '_id', '__v', 'createdAt', 'updatedAt'].indexOf(key) === -1).map(([key, value]) => <div key={key}><small>{key}</small><strong>{value}</strong></div>)}</div>{isDelegate && <Button onClick={onQr}>View QR</Button>}</Modal> }
 function QrModal({ record, onClose }) { const [src, setSrc] = useState(''); const delegateId = String(record.delegateId || '').trim(); const url = `${PUBLIC_APP_URL}/delegate/${encodeURIComponent(record.conferenceId)}/${encodeURIComponent(delegateId)}`; useEffect(() => { QRCode.toDataURL(url, { margin: 2, width: 280, color: { dark: '#25231f', light: '#fbfaf6' } }).then(setSrc) }, [url]); return <Modal onClose={onClose}><p className="eyebrow">Delegate verification</p><h2>{record.name}</h2><p className="detail-id">Scan to verify · {delegateId}</p>{src && <img className="qr-image" src={src} alt={`QR code for ${record.name}`} />}<a className="button button-primary qr-download" href={src} download={`${delegateId}.png`}><Download size={16} />Download QR</a></Modal> }
 
-function ImportPage({ notify }) { const [type, setType] = useState('delegates'); const [file, setFile] = useState(null); const [preview, setPreview] = useState(null); const [error, setError] = useState(''); const [loading, setLoading] = useState(false); const previewFile = async () => { if (!file) return; setLoading(true); setError(''); try { const form = new FormData(); form.append('type', type); form.append('file', file); setPreview(await api('/import/preview', { method: 'POST', body: form })) } catch (e) { setError(e.message) } finally { setLoading(false) } }; const confirm = async () => { setLoading(true); setError(''); try { const result = await api('/import/confirm', { method: 'POST', body: JSON.stringify({ type, rows: preview.rows.filter((row) => row.valid).map((row) => row.data) }) }); notify(`Import completed: ${result.imported} records`); setPreview(null); setFile(null) } catch (e) { setError(e.message) } finally { setLoading(false) } }; return <PageFrame><SectionHeading eyebrow="Data operations" title="Import data" description="Bring your registry in carefully, with a preview before anything is saved." /><ErrorMessage message={error} /><section className="surface import-surface"><div className="import-controls"><label>Record type<select value={type} onChange={(e) => { setType(e.target.value); setPreview(null) }}><option value="delegates">Delegates</option><option value="volunteers">OC / Volunteers</option></select></label><label className="file-input">CSV file<input type="file" accept=".csv,text/csv" onChange={(e) => { setFile(e.target.files[0]); setPreview(null) }} /></label><Button onClick={previewFile} disabled={!file || loading}>{loading ? 'Checking...' : 'Preview file'}</Button></div><p className="import-help">Required columns: {type === 'delegates' ? 'name, email, phone, school, committee, country' : 'name, email, phone, school, role'}</p>{preview && <div className="preview"><div className="table-meta"><span><strong>{preview.valid}</strong> valid · <strong>{preview.invalid}</strong> invalid</span><span>{preview.total} rows found</span></div><div className="preview-rows">{preview.rows.map((row) => <div className={row.valid ? 'preview-row' : 'preview-row invalid'} key={row.row}><span>Row {row.row}</span><span>{row.data.name || 'Unnamed record'}</span><span>{row.valid ? 'Ready' : row.errors.join(', ')}</span></div>)}</div>{preview.valid > 0 && <Button onClick={confirm} disabled={loading}>Confirm import of {preview.valid} rows</Button>}</div>}</section></PageFrame> }
-
 function RegistrationPage() {
   const requestedConferenceId = new URLSearchParams(window.location.search).get('conferenceId') || ''
   const { conference, error: conferenceError } = usePublicConference(requestedConferenceId)
@@ -313,7 +311,7 @@ function RegistrationPage() {
 
   if (!conference && !conferenceError) return <Loading />
   return <main className="login-page"><div className="login-card"><div className="login-brand"><Crest logo={conference?.logo} /><strong>{conference?.name || 'Conference registration'}</strong></div><p className="eyebrow">Registration</p><h1>{acceptsRegistration(conference) ? 'Join the conference.' : 'Registration is closed.'}</h1>{acceptsRegistration(conference) ? <><p>{conference.description}</p><p><strong>Fee:</strong> Rs. {Number(conference.registrationFee).toLocaleString()}{conference.registrationDeadline && <> · <strong>Deadline:</strong> {new Date(conference.registrationDeadline).toLocaleDateString()}</>}</p><form onSubmit={submit}><label>Full Name<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} type="text" /></label><label>Email<input required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} type="email" /></label><label>Phone<PhoneField value={form.phone} onChange={(value) => setForm({ ...form, phone: value })} /></label><label>School<input required value={form.school} onChange={(e) => setForm({ ...form, school: e.target.value })} type="text" /></label><div className="form-row"><label>Age<input required value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} type="number" /></label><label>Grade<input required value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })} type="text" /></label></div><ErrorMessage message={error || conferenceError} /><Button type="submit" disabled={loading}>{loading ? 'Registering...' : 'Continue to Payment'}</Button></form></> : <><p>{conferenceError || 'Please contact the conference team for information about the next registration period.'}</p><a className="button button-quiet" href="/">Back to conference</a></>}
-    {conference && <RegistrationRecovery conferenceId={conference._id} initialEmail={form.email} initialOpen={recoveryOpen} onRecovered={(result) => { localStorage.setItem('qrmun_registration_token', result.accessToken); navigate(`/payment/${result.registration._id}`) }} />}
+    {conference && <RegistrationRecovery key={recoveryOpen ? 'recovery-open' : 'recovery-closed'} conferenceId={conference._id} initialEmail={form.email} initialOpen={recoveryOpen} onRecovered={(result) => { localStorage.setItem('qrmun_registration_token', result.accessToken); navigate(`/payment/${result.registration._id}`) }} />}
   </div><Signature /></main> }
 
 function PaymentPage() {
@@ -649,12 +647,11 @@ function AdminApp({ onLogout }) {
     ['/admin/orientation-reports', <DailyReports />],
     ['/admin/purchase-reports', <DailyReports />],
     ['/admin/oc-workspace', <OcWorkspace user={{ role: 'Admin' }} notify={notify} />],
-    ['/admin/import', <ImportPage notify={notify} />],
   ]
   const legacyPaths = [
     ['/conferences', routes[2][1]], ['/payment-review', routes[3][1]], ['/delegates', routes[4][1]],
     ['/volunteers', routes[5][1]], ['/orientation-reports', routes[6][1]], ['/purchase-reports', routes[7][1]],
-    ['/oc-workspace', routes[8][1]], ['/import', routes[9][1]],
+    ['/oc-workspace', routes[8][1]],
   ]
   return <div className="app-layout"><Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} onLogout={onLogout} /><main className="main-area"><Header onMenu={() => setMenuOpen(true)} /><Routes>
     <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
@@ -663,7 +660,24 @@ function AdminApp({ onLogout }) {
     <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
   </Routes></main><Signature />{toast && <motion.div className="toast" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>{toast}</motion.div>}</div>
 }
-function OcApp({ user, onLogout }) { const [toast, setToast] = useState(''); const notify = (message) => { setToast(message); window.setTimeout(() => setToast(''), 3000) }; return <div className="app-layout"><main className="main-area"><header className="content-header"><div className="breadcrumbs"><strong>QRMUN · OC Workspace</strong></div><button className="button button-quiet" onClick={onLogout}><LogOut size={16} />Log out</button></header><OcWorkspace user={user} notify={notify} /></main>{toast && <motion.div className="toast" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>{toast}</motion.div>}</div> }
+export function OcApp({ user, onLogout }) {
+  const [toast, setToast] = useState('')
+  const [section, setSection] = useState('workspace')
+  const notify = (message) => { setToast(message); window.setTimeout(() => setToast(''), 3000) }
+  return <div className="app-layout"><main className="main-area">
+    <header className="content-header">
+      <div className="breadcrumbs"><strong>QRMUN · OC Workspace</strong></div>
+      <div className="header-actions">
+        <button className={`button ${section === 'workspace' ? 'button-primary' : 'button-quiet'}`} onClick={() => setSection('workspace')}>OC workspace</button>
+        {user.canManageDelegates && <button className={`button ${section === 'delegates' ? 'button-primary' : 'button-quiet'}`} onClick={() => setSection('delegates')}>Delegate management</button>}
+        <button className="button button-quiet" onClick={onLogout}><LogOut size={16} />Log out</button>
+      </div>
+    </header>
+    {section === 'delegates' && user.canManageDelegates
+      ? <MemberPage type="delegate" notify={notify} />
+      : <OcWorkspace user={user} notify={notify} />}
+  </main>{toast && <motion.div className="toast" initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }}>{toast}</motion.div>}</div>
+}
 
 const societyPaths = new Set(['/', '/about', '/history', '/activities', '/team', '/gallery', '/events', '/mun'])
 const isSocietyPath = (path) => societyPaths.has(path) || /^\/(activities|events|mun)\/[^/]+$/.test(path)

@@ -1,4 +1,6 @@
 import jwt from 'jsonwebtoken';
+import Volunteer from '../models/Volunteer.js';
+import { canManageDelegates } from '../utils/permissions.js';
 
 export const requireAuth = (req, res, next) => {
   const token = req.headers.authorization?.startsWith('Bearer ')
@@ -18,6 +20,30 @@ export const requireAuth = (req, res, next) => {
 export const requireAdmin = (req, res, next) => {
   if (!req.admin?.adminId || req.admin?.userType === 'oc') return res.status(403).json({ message: 'Admin access required' });
   next();
+};
+
+export const requireDelegateManagement = async (req, res, next) => {
+  if (req.admin?.adminId && req.admin?.userType !== 'oc') return next();
+  if (
+    req.admin?.userType !== 'oc'
+    || !req.admin.userId
+    || String(req.admin.conferenceId) !== String(req.conference?._id)
+  ) {
+    return res.status(403).json({ message: 'Delegate management access required' });
+  }
+
+  try {
+    const volunteer = await Volunteer.findOne({
+      _id: req.admin.userId,
+      conferenceId: req.conference._id,
+    }).select('role');
+    if (!volunteer || !canManageDelegates(volunteer.role)) {
+      return res.status(403).json({ message: 'Delegate management access required' });
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
 };
 
 export const requireStaff = (req, res, next) => {
